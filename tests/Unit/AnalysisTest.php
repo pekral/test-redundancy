@@ -7333,3 +7333,15 @@ it('keeps the dataset rows that each set one key when a sibling row sets both ke
         ->and(array_map(static fn (Candidate $candidate): string => $candidate->action()->value, $report->candidates))->toBe(['keep', 'keep'])
         ->and($report->candidates[0]->steps()[0])->toContain('this test simulates another combination of input values');
 });
+
+it('compares the positions of calls passed to the same method', function (string $arguments, Action $action): void {
+    $report = analyzeTestPair(
+        'expect(Validator::missing(readKeys(), declaredKeys()))->toBe([]);',
+        sprintf('expect(Validator::missing(%s))->toBe([]);', $arguments),
+    );
+
+    expect($report->candidates[0]->action())->toBe($action);
+})->with([
+    'opposite directions' => ['declaredKeys(), readKeys()', Action::Review],
+    'same direction' => ['readKeys(), declaredKeys()', Action::Delete],
+]);

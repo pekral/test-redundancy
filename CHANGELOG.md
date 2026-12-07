@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Tests that swap two calls between argument positions are reported as `review` (#216).
+
 ### Changed
 
 - The README is shortened to the install path and a first run. Commands and options, configuration, the report fields
