@@ -254,17 +254,26 @@ final class NonLiteralArguments
         $callToken = TokenCollector::token($call);
         $isAssertion = $callToken !== null && TokenCollector::isAssertionToken($callToken);
 
+        $arguments = $callToken === null ? [] : self::tokenizedArguments($call);
+        $callTokens = array_map(
+            static fn (Arg $argument): ?string => $argument->value instanceof CallLike ? TokenCollector::token($argument->value) : null,
+            $arguments,
+        );
+        $hasDistinctCalls = count(array_unique(array_filter($callTokens, is_string(...)))) > 1;
+
         return array_merge([], ...array_map(
-            static fn (Arg $argument): array => array_map(
+            static fn (Arg $argument, ?string $nestedCall): array => array_map(
                 static fn (string $suffix): string => NodeContext::pathPrefix($paths, $argument->value) . $suffix,
                 [
+                    ...($hasDistinctCalls && $nestedCall !== null ? [$nestedCall] : []),
                     ...($isAssertion || !self::isNonLiteral($argument->value) ? [] : [self::SUFFIX]),
                     ...($argument->unpack
                         ? self::operatorNames(self::SPREAD, [$argument->value], $parameters)
                         : self::namesOf($argument->value, $parameters)),
                 ],
             ),
-            $callToken === null ? [] : self::tokenizedArguments($call),
+            $arguments,
+            $callTokens,
         ));
     }
 
