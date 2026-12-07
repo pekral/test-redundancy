@@ -255,17 +255,11 @@ final class NonLiteralArguments
         $isAssertion = $callToken !== null && TokenCollector::isAssertionToken($callToken);
 
         $arguments = $callToken === null ? [] : self::tokenizedArguments($call);
-        $callTokens = array_map(
-            static fn (Arg $argument): ?string => $argument->value instanceof CallLike ? TokenCollector::token($argument->value) : null,
-            $arguments,
-        );
-        $hasDistinctCalls = count(array_unique(array_filter($callTokens, is_string(...)))) > 1;
 
-        return array_merge([], ...array_map(
-            static fn (Arg $argument, ?string $nestedCall): array => array_map(
+        return array_merge(self::positionedCalls($arguments, $paths), ...array_map(
+            static fn (Arg $argument): array => array_map(
                 static fn (string $suffix): string => NodeContext::pathPrefix($paths, $argument->value) . $suffix,
                 [
-                    ...($hasDistinctCalls && $nestedCall !== null ? [$nestedCall] : []),
                     ...($isAssertion || !self::isNonLiteral($argument->value) ? [] : [self::SUFFIX]),
                     ...($argument->unpack
                         ? self::operatorNames(self::SPREAD, [$argument->value], $parameters)
@@ -273,8 +267,32 @@ final class NonLiteralArguments
                 ],
             ),
             $arguments,
-            $callTokens,
         ));
+    }
+
+    /**
+     * @param list<\PhpParser\Node\Arg> $arguments
+     * @param array<int, list<string>> $paths
+     * @return list<string>
+     */
+    private static function positionedCalls(array $arguments, array $paths): array
+    {
+        $tokens = [];
+        $positioned = [];
+
+        foreach ($arguments as $argument) {
+            $value = $argument->value;
+            $token = $value instanceof CallLike ? TokenCollector::token($value) : null;
+
+            if ($token === null) {
+                continue;
+            }
+
+            $tokens[$token] = true;
+            $positioned[] = NodeContext::pathPrefix($paths, $value) . $token;
+        }
+
+        return count($tokens) > 1 ? $positioned : [];
     }
 
     /**
