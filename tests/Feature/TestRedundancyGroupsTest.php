@@ -310,7 +310,10 @@ it('reads a concurrent group while the result of a finished group is processed (
     new Filesystem()->remove($project . '/tests');
     mkdir($project . '/tests');
     mkdir($project . '/vendor/bin', recursive: true);
-    file_put_contents($project . '/vendor/autoload.php', "<?php\n\nrequire " . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', return: true) . ";\n");
+    file_put_contents(
+        $project . '/vendor/autoload.php',
+        "<?php\n\nrequire " . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', return: true) . ";\n",
+    );
     file_put_contents($project . '/vendor/bin/gated-runner', str_replace('__PEST__', dirname(__DIR__, 2) . '/vendor/bin/pest', <<<'PHP'
         <?php
 
