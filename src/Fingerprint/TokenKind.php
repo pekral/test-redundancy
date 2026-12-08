@@ -15,7 +15,6 @@ final class TokenKind
 
     private const string PROJECT_CLASS_PREFIX = '\\';
 
-
     public static function isInputKey(string $token): bool
     {
         return self::isKey($token) && !TokenCollector::isAssertionToken($token);
