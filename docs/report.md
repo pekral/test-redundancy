@@ -201,9 +201,9 @@ Each entry of `tests`:
 | --- | --- |
 | `test`, `file`, `seconds` | The test case, its file, and its time in seconds. |
 | `slow` | `true` when `seconds` is at least the threshold. A test below the threshold has no cause and no fix. |
-| `cause` | Exactly one of `storage-reset`, `network`, `real-wait`, `heavy-setup`, `single-record-writes`, `external-resource`, or `unclassified`. Redundancy is never a cause. When the tool finds more than one, `cause` is the costlier one where the run proves it, and the first in the fixed order otherwise — see `causeOrder`. |
-| `alsoMatched` | The other causes the tool found in the same test, in the order of the ranking. The text report prints them as `also matched`. |
-| `causeOrder` | `null` when one cause or none matches. Otherwise one sentence that says how `cause` and `alsoMatched` were ranked: either the run shows that the part of the test that the other tests of the file do not pay costs more than the part every test pays, so the causes in the test body rank before the causes in the hook or the trait, or the run does not time a single cause and the fixed order applies. |
+| `cause` | Exactly one of `storage-reset`, `network`, `real-wait`, `heavy-setup`, `single-record-writes`, `external-resource`, or `unclassified`. Redundancy is never a cause. When the tool finds more than one, `cause` is the first in the fixed order — see `causeOrder`. |
+| `alsoMatched` | The other causes the tool found in the same test, in the fixed order. The text report prints them as `also matched`. |
+| `causeOrder` | `null` when one cause or none matches. Otherwise one sentence that says the run does not time a single cause, so it cannot show which matching cause costs more, and that `cause` and `alsoMatched` follow the fixed order. |
 | `evidence` | The lines of the test file that prove the cause. Empty for `unclassified`. |
 | `fix` | The fix for the cause. It never changes an assertion and never deletes a test. `unclassified` proposes no fix. |
 | `confirmWith` | The step that confirms the cause, such as a profiler run of the test alone, or a run with the network cut. The tool never runs a profiler or cuts the network itself. |
