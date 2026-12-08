@@ -153,7 +153,7 @@ final class SourceScanner
             }
         }
 
-        return self::inLevel(array_values($level), $helpers, new ArrayObject(array_fill_keys(array_keys($level), true)));
+        return self::inLevel(array_values($level), $helpers, new ArrayObject(array_fill_keys(array_keys($level), value: true)));
     }
 
     /**
