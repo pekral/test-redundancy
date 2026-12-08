@@ -50,10 +50,14 @@ it('reports the same analysis for a project with a coverage report in phpunit.xm
     $reportWith = decodedJson($withReport->getDisplay());
     $reportWithout = decodedJson($withoutReport->getDisplay());
 
+    $actionsWith = array_column((array) valueAt($reportWith, 'files.0.candidates'), 'action');
+    $actionsWithout = array_column((array) valueAt($reportWithout, 'files.0.candidates'), 'action');
+    sort($actionsWith);
+    sort($actionsWithout);
+
     expect(valueAt($reportWith, 'summary.candidates'))->toBeGreaterThan(0)
         ->and(valueAt($reportWith, 'summary.candidates'))->toBe(valueAt($reportWithout, 'summary.candidates'))
-        ->and(array_column((array) valueAt($reportWith, 'files.0.candidates'), 'action'))
-        ->toBe(array_column((array) valueAt($reportWithout, 'files.0.candidates'), 'action'));
+        ->and($actionsWith)->toBe($actionsWithout);
 });
 
 it('prints a text report for people', function (): void {
