@@ -37,10 +37,12 @@ final class TokenCollector
 
     public const string LIST_ITEM = 'value:list-item';
 
-    public const string ARGUMENT_PATTERN = '~^(in:(?:.*?/)?(?:not:)?(?:call|function|new):(?:[^/#]*::)?([^/#:]+)#(\w+)/)'
+    public const string ARGUMENT_PATTERN = '~^(in:(?:.*?/)?(?:not:)?(?:call|function|new):(?:([^/#]*)::)?([^/#:]+)#(\w+)/)'
         . '(?:key:)?(?:value|const):~';
 
     private const string KEY_PREFIX = 'key:';
+
+    private const array TEST_CASE_CLASSES = ['self', 'static', 'parent', 'assert', 'testcase'];
 
     private const string BOUND_PREFIX = 'bound:';
 
@@ -101,7 +103,7 @@ final class TokenCollector
 
     public static function argumentPosition(string $token, bool $ofAssertion): ?string
     {
-        return preg_match(self::ARGUMENT_PATTERN, $token, $matches) === 1 && self::isAssertion($matches[2]) === $ofAssertion
+        return preg_match(self::ARGUMENT_PATTERN, $token, $matches) === 1 && self::isAssertion($matches[3], $matches[2]) === $ofAssertion
             && preg_match(self::ARGUMENT_POSITION_PATTERN, $token, $position) === 1 ? $position[0] : null;
     }
 
@@ -127,8 +129,8 @@ final class TokenCollector
             PestFingerprints::isTestModifierToken($token) => PestFingerprints::isAssertionInAfterClosure($token),
             str_starts_with($token, self::BOUND_PREFIX), self::isReadToken($token) => true,
             preg_match(self::DATA_TOKEN_PATTERN, $token) === 1 => preg_match(self::ARGUMENT_PATTERN, $token, $matches) === 1
-                && self::isAssertion($matches[2]),
-            default => self::isAssertion(self::calledMethod(NonLiteralArguments::callOf($token) ?? $token)),
+                && self::isAssertion($matches[3], $matches[2]),
+            default => self::isAssertionCall(NonLiteralArguments::callOf($token) ?? $token),
         };
     }
 
@@ -214,6 +216,14 @@ final class TokenCollector
         return substr($callToken, (int) strrpos($callToken, ':') + 1);
     }
 
+    public static function isAssertionCall(string $callToken): bool
+    {
+        return self::isAssertion(
+            self::calledMethod($callToken),
+            preg_match('~([^/#:]+)::[^/#:]+$~', $callToken, $qualifier) === 1 ? $qualifier[1] : '',
+        );
+    }
+
     /**
      * @param \PhpParser\Node|array<\PhpParser\Node> $nodes
      * @param array<int, \PhpParser\Node\Expr> $subjects
@@ -250,7 +260,7 @@ final class TokenCollector
     {
         $callToken = self::tokenWithSubject($call, $subjects);
         $arguments = $call instanceof CallLike ? $call->getRawArgs() : [];
-        $isAssertion = $callToken !== null && self::isAssertion(self::calledMethod($callToken));
+        $isAssertion = $callToken !== null && self::isAssertionCall($callToken);
         $segments = [];
 
         foreach ($callToken === null ? [] : $arguments as $position => $argument) {
@@ -357,9 +367,15 @@ final class TokenCollector
             && AssertionSubject::isExpectationChain($propertyFetch->var);
     }
 
-    private static function isAssertion(string $method): bool
+    private static function isAssertion(string $method, string $qualifier): bool
     {
-        return str_starts_with($method, 'assert') || str_starts_with($method, 'expect') || self::isExpectationMethod($method);
+        return (str_starts_with($method, 'assert') || str_starts_with($method, 'expect') || self::isExpectationMethod($method))
+            && ($qualifier === '' || self::isTestCaseClass($qualifier));
+    }
+
+    private static function isTestCaseClass(string $class): bool
+    {
+        return in_array(strtolower(substr($class, (int) strrpos('\\' . $class, '\\'))), self::TEST_CASE_CLASSES, strict: true);
     }
 
     private static function isExpectationMethod(string $method): bool

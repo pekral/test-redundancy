@@ -538,6 +538,24 @@ it('reads no call of a callable held in a class constant named like an assertion
     expect(new FingerprintCache($project)->assertsNothing('tests/ArrangeTest.php :: it arranges'))->toBeTrue();
 });
 
+it('reads a call of a PHPUnit assertion class as an assertion and a call of another class named like one as no assertion', function (string $call, bool $assertsNothing): void {
+    $project = temporaryDirectory();
+    mkdir($project . '/tests');
+    file_put_contents($project . '/tests/QualifiedTest.php', "<?php\nit('checks', function (): void {\n    {$call};\n});\n");
+
+    expect(new FingerprintCache($project)->assertsNothing('tests/QualifiedTest.php :: it checks'))->toBe($assertsNothing);
+})->with([
+    'self' => ['self::assertSame(1, load())', false],
+    'static' => ['static::assertSame(1, load())', false],
+    'parent' => ['parent::assertSame(1, load())', false],
+    'the Assert class' => ['Assert::assertSame(1, load())', false],
+    'the Assert class with its namespace' => ['\\PHPUnit\\Framework\\Assert::assertSame(1, load())', false],
+    'the TestCase class' => ['TestCase::assertSame(1, load())', false],
+    'an instance method' => ['$this->assertSame(1, load())', false],
+    'a class of the project' => ['Validator::assertFields(load())', true],
+    'a class of the project with a namespace' => ['\\Repro\\Validator::assertFields(load())', true],
+]);
+
 it('reads a test-level throws call with an exception argument as an assertion', function (string $test, bool $assertsNothing): void {
     $project = temporaryDirectory();
     mkdir($project . '/tests');
