@@ -11,8 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The `slow` command runs the suite once and reports the slowest tests and files from the JUnit log, the wall time, and
   for each test at or above `--threshold` (default `1` second) one proven cause, the evidence, a fix that keeps the
   assertions and the step that confirms it: `storage-reset`, `network`, `real-wait`, `heavy-setup`,
-  `single-record-writes`, `external-resource`, `redundant-test` or `unclassified`. `--top` limits the list, JSON is
-  the default and `--format=text` is for people. README *Slow tests* lists the causes (#232).
+  `single-record-writes`, `external-resource` or `unclassified`. A slow test that other tests cover also carries a
+  separate `redundancy` entry with the action, the covering tests, the steps and a recommendation, because redundancy is
+  not a cause of the time. `--top` limits the list, JSON is the default and `--format=text` is for people. README
+  *Slow tests* lists the causes (#232, #244).
 
 ### Fixed
 

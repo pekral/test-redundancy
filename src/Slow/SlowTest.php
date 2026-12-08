@@ -12,10 +12,10 @@ use Pekral\TestRedundancy\Support\TestKey;
 final readonly class SlowTest implements JsonSerializable
 {
 
-    private const string DELETE_FIX = 'Delete the test: the redundancy analysis proves that the tests in "redundancy.coveredBy" '
+    private const string DELETE_RECOMMENDATION = 'Delete the test: the redundancy analysis proves that the tests in "redundancy.coveredBy" '
         . 'run every source line it runs. Follow the steps in "redundancy".';
 
-    private const string KEEP_FIX = 'Do not delete the test yet: the redundancy analysis marks it "%s". '
+    private const string KEEP_RECOMMENDATION = 'Do not delete the test yet: the redundancy analysis marks it "%s". '
         . 'Follow the steps in "redundancy".';
 
     /**
@@ -45,10 +45,15 @@ final readonly class SlowTest implements JsonSerializable
 
     public function fix(): ?string
     {
+        return $this->cause?->fix();
+    }
+
+    public function redundancyRecommendation(): ?string
+    {
         return match (true) {
-            !$this->cause instanceof Cause => null,
-            $this->cause === Cause::RedundantTest && $this->redundancy instanceof Candidate => $this->redundancyFix($this->redundancy),
-            default => $this->cause->fix(),
+            !$this->redundancy instanceof Candidate => null,
+            $this->redundancy->action() === Action::Delete => self::DELETE_RECOMMENDATION,
+            default => sprintf(self::KEEP_RECOMMENDATION, $this->redundancy->action()->value),
         };
     }
 
@@ -60,7 +65,7 @@ final readonly class SlowTest implements JsonSerializable
      *     evidence: list<string>,
      *     file: string,
      *     fix: string|null,
-     *     redundancy: array{action: string, coveredBy: list<string>, steps: list<string>}|null,
+     *     redundancy: array{action: string, coveredBy: list<string>, recommendation: string|null, steps: list<string>}|null,
      *     seconds: float,
      *     slow: bool,
      *     test: string,
@@ -79,6 +84,7 @@ final readonly class SlowTest implements JsonSerializable
                 ? [
                     'action' => $this->redundancy->action()->value,
                     'coveredBy' => $this->redundancy->coveredBy,
+                    'recommendation' => $this->redundancyRecommendation(),
                     'steps' => $this->redundancy->steps(),
                 ]
                 : null,
@@ -86,13 +92,6 @@ final readonly class SlowTest implements JsonSerializable
             'slow' => $this->slow,
             'test' => $this->testCase(),
         ];
-    }
-
-    private function redundancyFix(Candidate $candidate): string
-    {
-        return $candidate->action() === Action::Delete
-            ? self::DELETE_FIX
-            : sprintf(self::KEEP_FIX, $candidate->action()->value);
     }
 
 }

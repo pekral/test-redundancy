@@ -15,7 +15,9 @@ final readonly class SlowReport implements JsonSerializable
         'A test with slow: true took at least summary.threshold seconds. Each carries one cause, the evidence for it, '
         . 'a fix and the step in confirmWith that confirms the cause. alsoMatched lists causes found in the same test that rank lower.',
         'unclassified means the tool cannot prove a cause. Never guess one: settle it with the step in confirmWith.',
-        'Never change an assertion. Never delete a test unless its cause is redundant-test and the action in redundancy is "delete".',
+        'redundancy is not a cause. It says that other tests cover the lines of the test, whatever its cause, '
+        . 'and its recommendation says what to do about it.',
+        'Never change an assertion. Never delete a test unless the action in redundancy is "delete".',
         'After a fix, run vendor/bin/test-redundancy verify and the suite: the same test count, the same result and a lower wall time.',
         'Every duration includes the overhead of the coverage driver. Compare tests with each other.',
         'openPoints lists what this report cannot settle.',

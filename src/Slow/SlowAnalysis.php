@@ -116,10 +116,6 @@ final readonly class SlowAnalysis
     {
         $findings = $scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [];
 
-        if ($candidate instanceof Candidate) {
-            $findings[] = new Finding(Cause::RedundantTest, sprintf('covered by %s', implode(', ', $candidate->coveredBy)));
-        }
-
         $evidence = $this->evidenceByCause($findings, $measured->seconds, $file);
         $causes = array_map(Cause::from(...), array_keys($evidence));
         $cause = $causes[0] ?? Cause::Unclassified;
@@ -131,7 +127,7 @@ final readonly class SlowAnalysis
             cause: $cause,
             evidence: $evidence[$cause->value] ?? [],
             alsoMatched: array_slice($causes, 1),
-            redundancy: $cause === Cause::RedundantTest ? $candidate : null,
+            redundancy: $candidate,
         );
     }
 

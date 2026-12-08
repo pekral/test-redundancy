@@ -25,9 +25,10 @@ it('runs the suite once and ranks the tests and files of a Pest suite run in par
         ->and(valueAt($report, 'summary.wallSeconds'))->toBeGreaterThan(0)
         ->and(valueAt($report, 'summary.testSeconds'))->toBeGreaterThan(0)
         ->and($seconds)->toBe($ranked)
-        ->and(valueAt($redundant, 'cause'))->toBe('redundant-test')
+        ->and(valueAt($redundant, 'cause'))->toBe('unclassified')
+        ->and(valueAt($redundant, 'fix'))->toStartWith('No fix is proposed')
         ->and(valueAt($redundant, 'redundancy.action'))->toBe('delete')
-        ->and(valueAt($redundant, 'fix'))->toStartWith('Delete the test');
+        ->and(valueAt($redundant, 'redundancy.recommendation'))->toStartWith('Delete the test');
 });
 
 it(
@@ -71,9 +72,10 @@ it('prints the slow report as text for people (#232)', function (): void {
         ->and($tester->getDisplay())->toContain('Wall time')
         ->toContain('Slowest tests')
         ->toContain('tests/CalculatorTest.php :: it adds one and two  [slow]')
-        ->toContain('cause: redundant-test')
-        ->toContain('fix: Delete the test')
-        ->toContain('confirm with: Run vendor/bin/test-redundancy verify')
+        ->toContain('cause: unclassified')
+        ->toContain('confirm with: Run the test alone under a profiler')
+        ->toContain('redundancy: delete, covered by')
+        ->toContain('redundancy recommendation: Delete the test')
         ->toContain('Slowest files')
         ->toContain('Open points')
         ->toContain('have no proven cause');

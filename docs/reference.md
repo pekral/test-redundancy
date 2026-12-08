@@ -606,17 +606,18 @@ a cost that lives there stays `unclassified`. The causes are checked in this ord
 | 4 | `heavy-setup` | `new` of a class other than a resource class, `app()` or `resolve()` | hook |
 | 5 | `single-record-writes` | a call of `create`, `createOne`, `forceCreate`, `save`, `insert`, `insertGetId`, `persist`, `firstOrCreate` or `updateOrCreate` in a `for`, `foreach`, `while` or `do`, or in a closure passed to `each`, `times`, `map`, `array_map` or `array_walk` | body, hook |
 | 6 | `external-resource` | `new PDO`, `new Redis`, `new Memcached`, `new mysqli`, `new Process`; `proc_open()`, `popen()`, `shell_exec()`, `exec()`, `passthru()`, `system()`, `mkdir()`, `tempnam()`, `tmpfile()` | hook |
-| 7 | `redundant-test` | a candidate of the redundancy analysis whose action is not `keep`, from the same run | coverage |
 
 A hook runs for every test of the file, so `heavy-setup` and `external-resource` need one more proof from the run: the
 file has at least two test cases, and its fastest test takes at least half of the time of the slow test. Then every
 test of the file pays the cost, and the evidence names the time of the fastest test. A slow test with no proof stays
 `unclassified`.
 
-`redundant-test` uses the redundancy analysis of the same run, so `fix` follows its action. A test the analysis marks
-`delete` gets the fix `Delete the test`. A test it marks `merge-into-dataset`, `review-dataset-row` or `review` gets
+Redundancy is not a cause, because a test that other tests cover is not slow for that reason. The `cause` comes only from
+the checks above, and it is `unclassified` when none finds anything. The `redundancy` entry of a slow test comes from the
+redundancy analysis of the same run, whatever the cause, and its `recommendation` follows the action. A test the analysis
+marks `delete` gets `Delete the test`. A test it marks `merge-into-dataset`, `review-dataset-row` or `review` gets
 `Do not delete the test yet` and the steps of the analysis. A test marked `keep` asserts a rejection no other test
-asserts, and is never `redundant-test`.
+asserts, and has no `redundancy` entry.
 
 ## How it works
 
