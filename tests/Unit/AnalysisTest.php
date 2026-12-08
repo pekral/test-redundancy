@@ -7350,3 +7350,30 @@ it('compares the positions of calls passed to the same method', function (string
     'opposite directions' => ['declaredKeys(), readKeys()', Action::Review],
     'same direction' => ['readKeys(), declaredKeys()', Action::Delete],
 ]);
+
+it('reviews, never deletes, a dataset row whose values its sibling row swaps between two statements that call the same method', function (): void {
+    $report = analyzeTokenTest(
+        source: <<<'PHP'
+            <?php
+            it('stops when the archive cannot be written', function (bool $copied, bool $metadataWritten): void {
+                $copy = new Stub();
+                $copy->returns($copied);
+                $metadata = new Stub();
+                $metadata->returns($metadataWritten);
+
+                expect(fn () => Archive::run($copy, $metadata))->toThrow(RuntimeException::class);
+            })->with([
+                'the copy fails' => [false, true],
+                'the metadata fails' => [true, false],
+            ]);
+            PHP,
+        linesByTest: [
+            'it stops when the archive cannot be written › the copy fails' => ['src/Archive.php:10'],
+            'it stops when the archive cannot be written › the metadata fails' => ['src/Archive.php:10'],
+        ],
+    );
+
+    expect($report->candidates[0]->testCase())->toBe('it stops when the archive cannot be written › the copy fails')
+        ->and($report->candidates[0]->differsBy)->toBe(['calls:$copy->returns(false)>$metadata->returns(true)'])
+        ->and($report->candidates[0]->action())->toBe(Action::Review);
+});

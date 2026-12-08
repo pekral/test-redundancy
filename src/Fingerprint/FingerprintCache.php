@@ -33,7 +33,11 @@ final class FingerprintCache
         $smallest = null;
 
         foreach ($tokens['covering'] as $covering) {
-            $exceeding = OrderTokens::withoutImplied($this->exceeding($tokens['own'], $covering), $covering);
+            $exceeding = OrderTokens::withoutImplied(
+                $this->exceeding($tokens['own'], $covering),
+                $covering,
+                $this->exceeding($covering, $tokens['own']),
+            );
             $difference = NonLiteralArguments::withoutImplied($exceeding, $exceeding);
 
             if ($smallest === null || count($difference) < count($smallest)) {

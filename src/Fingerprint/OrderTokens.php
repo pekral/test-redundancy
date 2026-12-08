@@ -43,9 +43,10 @@ final class OrderTokens
     /**
      * @param list<string> $difference
      * @param array<string, int> $covering
+     * @param list<string> $coveringDifference
      * @return list<string>
      */
-    public static function withoutImplied(array $difference, array $covering): array
+    public static function withoutImplied(array $difference, array $covering, array $coveringDifference): array
     {
         $keys = [];
 
@@ -55,9 +56,11 @@ final class OrderTokens
             }
         }
 
+        $arrangesSameParts = array_all([...$difference, ...$coveringDifference], self::isToken(...));
+
         return array_values(array_filter(
             $difference,
-            static function (string $token) use ($keys, $covering): bool {
+            static function (string $token) use ($keys, $covering, $arrangesSameParts): bool {
                 $prefix = self::prefixOf($token);
 
                 return match (true) {
@@ -67,7 +70,8 @@ final class OrderTokens
                         static fn (array $key): bool => str_starts_with($token, $key[0] . $key[1] . '>')
                             || (str_starts_with($token, $key[0]) && str_ends_with($token, '>' . $key[1])),
                     ),
-                    default => self::isReversedIn($prefix, substr($token, strlen($prefix)), $covering),
+                    default => self::isReversedIn($prefix, substr($token, strlen($prefix)), $covering)
+                        || ($arrangesSameParts && str_ends_with($prefix, self::CALLS_PREFIX)),
                 };
             },
         ));
