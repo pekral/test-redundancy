@@ -201,7 +201,7 @@ it('marks the contention of a slow test and the file that holds the wall time in
         ->and($unknownStatuses)->toBe([])
         ->and($holding)->toHaveCount(1)
         ->and(valueAt($holding[0], 'wallTimeEvidence'))->not->toBe([])
-        ->and(valueAt($holding[0], 'fix'))->toBeString()->not->toBeEmpty();
+        ->and(valueAt($holding[0], 'fix'))->not->toBeEmpty()->toBeString();
 });
 
 it('marks the contention of a slow test and the file that holds the wall time in the text report of a parallel run (#242)', function (): void {

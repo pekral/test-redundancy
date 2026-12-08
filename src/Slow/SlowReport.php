@@ -18,7 +18,8 @@ final readonly class SlowReport implements JsonSerializable
         . 'says that the run does not time a single cause, so it cannot show which of them costs more.',
         'unclassified means the tool cannot prove a cause. Never guess one: settle it with the step in confirmWith.',
         'contention is set for an unclassified slow test only. affected: another process ran when the test started, per the '
-        . 'schedule of the run, and the run has no time of the test alone, so it cannot prove that the other processes slowed the test, or by how many seconds. '
+        . 'schedule of the run, and the run has no time of the test alone, '
+        . 'so it cannot prove that the other processes slowed the test, or by how many seconds. '
         . 'The report proposes no fix of the test body: settle it with the step in confirmWith. '
         . 'alone: no other process ran. unproven: the run recorded no schedule for the test.',
         'holdsWallTime: true marks a file that needs more seconds in one process than the even share of summary.testSeconds across '
