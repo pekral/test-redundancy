@@ -1888,9 +1888,19 @@ it('names a PHPUnit data provider row without a string key by the counter PHPUni
     ],
 ]);
 
-const DATASET_RESOLVERS = [
-    'DatasetBody', 'DatasetCombination', 'DatasetRows', 'FileDatasets', 'LocalValues', 'NamedDatasets', 'PestFingerprints', 'PestRowName',
-];
+/**
+ * @return list<string>
+ */
+function fingerprintClassesExcept(string ...$exempt): array
+{
+    $paths = glob(dirname(__DIR__, 2) . '/src/Fingerprint/*.php');
+
+    if ($paths === false || $paths === []) {
+        throw new RuntimeException('No class found in src/Fingerprint.');
+    }
+
+    return array_values(array_diff(array_map(static fn (string $path): string => basename($path, '.php'), $paths), $exempt));
+}
 
 /**
  * @param \Closure(\PhpParser\Node): bool $matches
@@ -1898,9 +1908,14 @@ const DATASET_RESOLVERS = [
  */
 function matchingLinesOf(string $class, Closure $matches): array
 {
-    $statements = new ParserFactory()->createForHostVersion()->parse(
-        (string) file_get_contents(dirname(__DIR__, 2) . '/src/Fingerprint/' . $class . '.php'),
-    ) ?? [];
+    $path = dirname(__DIR__, 2) . '/src/Fingerprint/' . $class . '.php';
+    $source = file_get_contents($path);
+
+    if ($source === false) {
+        throw new RuntimeException('Cannot read ' . $path);
+    }
+
+    $statements = new ParserFactory()->createForHostVersion()->parse($source) ?? [];
 
     return array_values(array_map(static fn (Node $node): int => $node->getStartLine(), new NodeFinder()->find($statements, $matches)));
 }
@@ -1917,11 +1932,25 @@ it('resolves dataset rows without evaluating, loading or reflecting a name of th
         || ($node instanceof StaticCall && $node->name instanceof Identifier && in_array($node->name->toLowerString(), ['from', 'tryfrom'], strict: true))
         || (($node instanceof New_ || $node instanceof StaticCall) && $node->class instanceof Name
             && str_starts_with($node->class->getLast(), 'Reflection'))))->toBe([]);
-})->with([...DATASET_RESOLVERS, 'ClassDeclarations', 'ContractFingerprints']);
+})->with(static fn (): array => fingerprintClassesExcept('AssertionSubject'));
 
-it('opens no file but the parsed test file while it resolves dataset rows (#184)', function (string $class): void {
-    expect(matchingLinesOf($class, static fn (Node $node): bool => $node instanceof Include_
-        || callsFunction($node, 'file_get_contents', 'fopen', 'file', 'readfile', 'parse_ini_file', 'simplexml_load_file', 'glob', 'scandir', 'opendir')
-        || ($node instanceof New_ && $node->class instanceof Name && in_array($node->class->getLast(), ['SplFileObject', 'Finder'], strict: true))))
-        ->toBe([]);
-})->with(DATASET_RESOLVERS);
+it(
+    'opens no file but the parsed test file and the root-bounded project class declarations while it resolves dataset rows (#184)',
+    function (string $class): void {
+        expect(matchingLinesOf($class, static fn (Node $node): bool => $node instanceof Include_
+            || callsFunction(
+                $node,
+                'file_get_contents',
+                'fopen',
+                'file',
+                'readfile',
+                'parse_ini_file',
+                'simplexml_load_file',
+                'glob',
+                'scandir',
+                'opendir',
+            )
+            || ($node instanceof New_ && $node->class instanceof Name && in_array($node->class->getLast(), ['SplFileObject', 'Finder'], strict: true))))
+            ->toBe([]);
+    },
+)->with(static fn (): array => fingerprintClassesExcept('ContractFingerprints', 'ClassDeclarations'));
