@@ -5,6 +5,7 @@ declare(strict_types = 1);
 use Pekral\TestRedundancy\Analysis\Candidate;
 use Pekral\TestRedundancy\Analysis\FileReport;
 use Pekral\TestRedundancy\Coverage\CoverageBaseline;
+use Pekral\TestRedundancy\Slow\SlowTest;
 use Pekral\TestRedundancy\TestRedundancy;
 use Symfony\Component\Filesystem\Filesystem;
 
@@ -254,6 +255,51 @@ it('records the lines of every existing source directory when pcov is narrowed t
 
     expect($baseline->files['tests/MixedTest.php']['lines'])->toEqualCanonicalizing(['app/Pricing.php:7', 'src/Calculator.php:12'])
         ->and($baseline->files['tests/OtherMixedTest.php']['lines'])->toBe(['app/Pricing.php:7']);
+
+    removeDirectory($project);
+});
+
+it('measures a test by its own time while another concurrent group fills its output pipe (#243)', function (): void {
+    $project = temporaryDirectory();
+    new Filesystem()->mirror(fixturePath('pest'), $project);
+    new Filesystem()->remove($project . '/tests');
+    mkdir($project . '/tests');
+    file_put_contents($project . '/test-redundancy.json', (string) json_encode([
+        'source' => ['src'],
+        'runner' => dirname(__DIR__, 2) . '/vendor/bin/pest',
+    ]));
+    file_put_contents($project . '/tests/FirstGroupTest.php', <<<'PHP'
+        <?php
+
+        declare(strict_types = 1);
+
+        test('waits until the second group has written its output', function (): void {
+            $deadline = microtime(true) + 5.0;
+
+            while (!is_file(__DIR__ . '/../written') && microtime(true) < $deadline) {
+                usleep(10_000);
+            }
+
+            expect(true)->toBeTrue();
+        });
+        PHP);
+    file_put_contents($project . '/tests/SecondGroupTest.php', <<<'PHP'
+        <?php
+
+        declare(strict_types = 1);
+
+        test('writes more output than a pipe holds', function (): void {
+            fwrite(STDERR, str_repeat('x', 1_048_576));
+            touch(__DIR__ . '/../written');
+
+            expect(true)->toBeTrue();
+        });
+        PHP);
+
+    $report = TestRedundancy::forProject($project, processes: 2)->slow(['tests/FirstGroupTest.php', 'tests/SecondGroupTest.php'], threshold: 1.0, top: 0);
+
+    expect(array_map(static fn (SlowTest $test): bool => $test->slow, $report->tests))->toBe([false, false])
+        ->and($report->testCases)->toBe(2);
 
     removeDirectory($project);
 });

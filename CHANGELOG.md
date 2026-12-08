@@ -23,6 +23,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   such as `Validator::assertFields($answer)`, is no longer read as a test assertion. A static `assert*` call of any other
   class, such as a facade fake, stays an assertion. A dataset row that omits an array key its sibling row sets is `keep` with the
   key in `coveringDiffersBy` instead of `delete` (#215).
+- A test is measured by its own time when the first run has no `.test-redundancy/durations.json`. The tool now reads the output
+  of every concurrent group while it waits for the first one, so a group no longer stops on a full output pipe and the wait
+  is no longer added to one fast test of the `slow` report (#243).
 
 ### Changed
 
