@@ -14,8 +14,9 @@
 
 `test-redundancy` finds the tests in a PHPUnit or Pest suite whose covered lines other tests already cover, and shows
 what each of them asserts beyond those tests. It runs the tests once with per-test coverage and gives every candidate an
-action: delete it, merge it into a dataset, review it, or keep it as the only test of an error path. The JSON output is
-built for AI agents; `--format=text` is built for people.
+action: delete it, merge it into a dataset, review it, or keep it as the only test of an error path. The `slow` command
+ranks the slowest tests, names the cause of each slow test and proposes a fix. The JSON output is built for AI agents;
+`--format=text` is built for people.
 
 ## Requirements
 
@@ -71,6 +72,33 @@ processes, and picks `vendor/bin/pest` when it exists, otherwise `vendor/bin/php
 Without a path, `analyse` takes the test files the branch changes against `origin/HEAD`, or against `--base`.
 `vendor/bin/test-redundancy analyse --help` lists every option.
 
+## Slow tests
+
+`slow` runs the whole suite once with per-test coverage and reads the time of every test from the JUnit log of the runner.
+It works for PHPUnit and Pest. A run of several test files splits into parallel groups, and a run of one test file is
+one process. The report lists the slowest tests and files, marks each test that takes at least the threshold, and gives
+each slow test one cause, the evidence for it, a fix and the step that confirms it.
+
+```bash
+vendor/bin/test-redundancy slow --format=text
+vendor/bin/test-redundancy slow tests/Feature --threshold=0.5 --top=50
+```
+
+| Cause | The tool proves it from |
+| --- | --- |
+| `storage-reset` | the `DatabaseMigrations` trait, or a `migrate:fresh`, `migrate:refresh`, `migrate:reset` or `db:wipe` command |
+| `network` | a DNS, socket or cURL call, or a read of an `http://`, `https://` or `ftp://` URL |
+| `real-wait` | `sleep()`, `usleep()`, `time_nanosleep()` or `time_sleep_until()` |
+| `heavy-setup` | an object or a container call in `setUp()` or `beforeEach()`, and the fastest test of the file taking at least half of the time of the slow test |
+| `single-record-writes` | a record write (`create()`, `save()`, `insert()`) in a loop |
+| `external-resource` | a connection, a process or a folder created in `setUp()` or `beforeEach()`, and the same shared cost |
+| `redundant-test` | the redundancy analysis, from per-test coverage |
+| `unclassified` | nothing: the tool never guesses, and `confirmWith` names the step that settles it |
+
+No fix changes an assertion, and none deletes a test unless the cause is `redundant-test` and its action is `delete`.
+The tool reports and proposes; it never edits your tests. See [Finding slow tests](docs/usage.md#finding-slow-tests) and
+[The slow report](docs/report.md#the-slow-report).
+
 ## What it does
 
 - **Finds candidates**: test cases whose covered lines other test cases already cover, every dataset row separately.
@@ -81,16 +109,18 @@ Without a path, `analyse` takes the test files the branch changes against `origi
 - **Starts where it pays**: files and candidates are ordered by the time each candidate took, so the slowest redundant
   tests come first.
 - **Proves nothing was lost**: `verify` fails when a source line the last analysis covered is no longer covered.
+- **Finds slow tests**: `slow` ranks the slowest tests and files of one run, names one proven cause for each slow test
+  and proposes a fix that keeps the assertions.
 - **Compares across files**: `map` builds a per-test coverage map, and `analyse --across` compares with every mapped
   test.
 
 ## Documentation
 
-- [Usage](docs/usage.md): commands, options, how the tool runs your tests, configuration, `verify` and `--across`.
-- [Reading the report](docs/report.md): the actions, the JSON fields, error paths, input combinations, failed tests and
-  skipped files.
+- [Usage](docs/usage.md): commands, options, how the tool runs your tests, configuration, `verify`, `--across` and `slow`.
+- [Reading the report](docs/report.md): the actions, the JSON fields, error paths, input combinations, failed tests,
+  skipped files and the slow report.
 - [Reference](docs/reference.md): the exact rules for `delete` and `merge-into-dataset`, how `differsBy` names a
-  difference, and how the analysis works.
+  difference, how `slow` proves a cause, and how the analysis works.
 - [Development](docs/development.md): the Composer scripts and the CI matrix.
 
 ## Testing

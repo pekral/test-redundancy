@@ -51,6 +51,16 @@ final class ContractFingerprints
         );
     }
 
+    /**
+     * @return array<string, \Pekral\TestRedundancy\Fingerprint\TestNodes>
+     */
+    public static function sources(string $testFile): array
+    {
+        $statements = self::parsedStatements($testFile);
+
+        return $statements === null ? [] : [...PestFingerprints::bodies($statements), ...PhpUnitFingerprints::bodies($statements)];
+    }
+
     public static function declaresSingleTestCase(string $testFile): bool
     {
         $statements = self::parsedStatements($testFile);

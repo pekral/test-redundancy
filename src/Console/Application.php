@@ -19,7 +19,12 @@ final class Application extends ConsoleApplication
     {
         parent::__construct(self::NAME);
 
-        $this->addCommands([new AnalyseCommand($projectRoot), new MapCommand($projectRoot), new VerifyCommand($projectRoot)]);
+        $this->addCommands([
+            new AnalyseCommand($projectRoot),
+            new MapCommand($projectRoot),
+            new VerifyCommand($projectRoot),
+            new SlowCommand($projectRoot),
+        ]);
     }
 
     /**

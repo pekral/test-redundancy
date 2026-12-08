@@ -4,10 +4,15 @@ declare(strict_types = 1);
 
 namespace Pekral\TestRedundancy\Console;
 
+use JsonSerializable;
 use Pekral\TestRedundancy\Analysis\Action;
 use Pekral\TestRedundancy\Analysis\AgentReport;
 use Pekral\TestRedundancy\Analysis\Candidate;
 use Pekral\TestRedundancy\Analysis\FileReport;
+use Pekral\TestRedundancy\Slow\Cause;
+use Pekral\TestRedundancy\Slow\SlowFile;
+use Pekral\TestRedundancy\Slow\SlowReport;
+use Pekral\TestRedundancy\Slow\SlowTest;
 use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -50,9 +55,57 @@ final readonly class ReportPrinter
     /**
      * @throws \JsonException
      */
-    public function printJson(AgentReport $report, bool $pretty): void
+    public function printJson(JsonSerializable $report, bool $pretty): void
     {
         $this->io->writeln(Json::encode($report, $pretty), OutputInterface::OUTPUT_RAW);
+    }
+
+    public function printSlowText(SlowReport $report): void
+    {
+        $this->io->definitionList(
+            ['Wall time' => sprintf('%.3f s', $report->wallSeconds)],
+            ['Sum of test times' => sprintf('%.3f s', $report->testSeconds)],
+            ['Test cases' => (string) $report->testCases],
+            ['Slow tests' => sprintf('%d (from %s s)', $report->slowTests, $report->threshold)],
+            ['Failed tests' => (string) $report->failedTests],
+        );
+
+        $this->io->section('Slowest tests');
+        $this->io->listing(array_map($this->describeSlowTest(...), $report->tests));
+        $this->io->section('Slowest files');
+        $this->io->listing(array_map(
+            static fn (SlowFile $file): string => OutputFormatter::escape(sprintf(
+                '%.3f s  %s (%d test cases, %d slow)',
+                $file->total,
+                $file->file,
+                $file->testCases,
+                $file->slow,
+            )),
+            $report->files,
+        ));
+
+        $openPoints = $report->openPoints();
+
+        if ($openPoints === []) {
+            return;
+        }
+
+        $this->io->writeln('<comment>Open points</comment>');
+        $this->io->listing(array_map(OutputFormatter::escape(...), $openPoints));
+    }
+
+    private function describeSlowTest(SlowTest $test): string
+    {
+        $lines = [sprintf('%.3f s  %s :: %s%s', $test->seconds, $test->file(), $test->testCase(), $test->slow ? '  [slow]' : '')];
+
+        if ($test->cause instanceof Cause) {
+            $lines[] = '    cause: ' . $test->cause->value;
+            $lines = [...$lines, ...array_map(static fn (string $evidence): string => '    evidence: ' . $evidence, $test->evidence)];
+            $lines[] = '    fix: ' . $test->fix();
+            $lines[] = '    confirm with: ' . $test->cause->confirmWith();
+        }
+
+        return OutputFormatter::escape(implode("\n", $lines));
     }
 
     private function printReport(FileReport $report): void

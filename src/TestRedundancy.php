@@ -14,6 +14,8 @@ use Pekral\TestRedundancy\Coverage\CoverageRun;
 use Pekral\TestRedundancy\Coverage\TestRunner;
 use Pekral\TestRedundancy\Fingerprint\ContractFingerprints;
 use Pekral\TestRedundancy\Fingerprint\FingerprintCache;
+use Pekral\TestRedundancy\Slow\SlowAnalysis;
+use Pekral\TestRedundancy\Slow\SlowReport;
 use Pekral\TestRedundancy\Support\Git;
 use Pekral\TestRedundancy\Support\TestFiles;
 use Pekral\TestRedundancy\Support\TestKey;
@@ -62,19 +64,21 @@ final readonly class TestRedundancy
         $run = $analysed === [] ? CoverageResult::empty() : $this->coverageRun->run($analysed);
         $testsByFile = $this->testsByFile($analysed, $run->linesByTest);
         $this->saveBaseline([...array_fill_keys($testFiles, []), ...$testsByFile], across: false);
-        $analyzer = new RedundancyAnalyzer(new FingerprintCache($this->configuration->projectRoot));
-        $reports = [];
 
-        foreach ($testFiles as $testFile) {
-            $reports = [
-                ...$reports,
-                ...(isset($testsByFile[$testFile])
-                    ? $analyzer->analyze([$testFile => $testsByFile[$testFile]], map: null, run: $run)
-                    : [FileReport::skipped($testFile)]),
-            ];
-        }
+        return $this->reportsOf($testFiles, $testsByFile, $run);
+    }
 
-        return $reports;
+    /**
+     * @param list<string> $testFiles
+     */
+    public function slow(array $testFiles, float $threshold, int $top): SlowReport
+    {
+        $startedAt = hrtime(as_number: true);
+        $run = $testFiles === [] ? CoverageResult::empty() : $this->coverageRun->run($testFiles);
+        $wallSeconds = (hrtime(as_number: true) - $startedAt) / 1e9;
+        $reports = $this->reportsOf($testFiles, $this->testsByFile($testFiles, $run->linesByTest), $run);
+
+        return new SlowAnalysis($this->configuration->projectRoot, $threshold, $top)->report($run, $reports, $wallSeconds);
     }
 
     /**
@@ -177,6 +181,28 @@ final readonly class TestRedundancy
         $map->save($this->configuration->absoluteMapPath());
 
         return $map;
+    }
+
+    /**
+     * @param list<string> $testFiles
+     * @param array<string, array<string, array<string, true>>> $testsByFile
+     * @return list<\Pekral\TestRedundancy\Analysis\FileReport>
+     */
+    private function reportsOf(array $testFiles, array $testsByFile, CoverageResult $run): array
+    {
+        $analyzer = new RedundancyAnalyzer(new FingerprintCache($this->configuration->projectRoot));
+        $reports = [];
+
+        foreach ($testFiles as $testFile) {
+            $reports = [
+                ...$reports,
+                ...(isset($testsByFile[$testFile])
+                    ? $analyzer->analyze([$testFile => $testsByFile[$testFile]], map: null, run: $run)
+                    : [FileReport::skipped($testFile)]),
+            ];
+        }
+
+        return $reports;
     }
 
     private function declaresSingleTestCase(string $testFile): bool

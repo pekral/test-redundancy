@@ -28,13 +28,16 @@ vendor/bin/test-redundancy verify
 | `analyse` (default) | Lists the tests whose covered lines other tests already cover, as candidates to review. |
 | `verify` | Fails when a source line the last `analyse` run covered is no longer covered. |
 | `map` | Builds the per-test coverage map that `analyse --across` compares with. |
+| `slow` | Runs the suite once, ranks the slowest tests and files, and names the cause and the fix of each slow test — see [Finding slow tests](#finding-slow-tests). |
 
 | Option | Commands | Meaning |
 | --- | --- | --- |
-| `--format=json\|text` | `analyse` | `json` (default, for AI agents) or `text` (for people). |
-| `--pretty` | `analyse`, `verify` | Indents the JSON, which is compact by default. |
+| `--format=json\|text` | `analyse`, `slow` | `json` (default, for AI agents) or `text` (for people). |
+| `--pretty` | `analyse`, `verify`, `slow` | Indents the JSON, which is compact by default. |
 | `--processes=N` | all | Parallel processes; overrides `processes` in the configuration. |
 | `--base=<ref>` | `analyse` | Git ref for the changed test files when no path is given; default `origin/HEAD`. |
+| `--threshold=<seconds>` | `slow` | The seconds from which a test is slow; default `1`. |
+| `--top=<n>` | `slow` | How many of the slowest tests and files to list; default `20`, `0` lists every test and file. |
 | `--across` | `analyse` | Compares with every test in the coverage map — see [Comparing across files](#comparing-across-files). |
 
 `vendor/bin/test-redundancy analyse --help` lists every option.
@@ -117,6 +120,30 @@ baseline test file is missing, the `instruction` tells the agent to check that f
 restore a test. When a baseline test file is missing too, the `instruction` still tells the agent to restore the test and
 adds that a changed support file may also be the reason. A baseline written before source file hashes
 or support file hashes existed reports every lost line in `lostLines`; run `analyse` again to restore the distinction.
+
+## Finding slow tests
+
+```bash
+# The whole tests folder (default), JSON for an agent
+vendor/bin/test-redundancy slow
+
+# A report for people, with a threshold of half a second and the 50 slowest tests
+vendor/bin/test-redundancy slow --format=text --threshold=0.5 --top=50
+
+# One test file: a run in one process
+vendor/bin/test-redundancy slow tests/Feature/CheckoutTest.php
+```
+
+`slow` runs the given paths (default `tests`) once, in the same parallel groups as `analyse`, and reads the time of every
+test case from the JUnit log of each group. The run uses the same per-test coverage as `analyse`, so every time includes
+the overhead of the coverage driver: compare tests with each other, and measure the gain of a fix by the wall time of
+your suite without coverage. A run of several test files splits into parallel groups; a run of one test file is one
+process. Both work for PHPUnit and Pest. The report records the wall time of the run, the sum of the times of the test
+cases, and the time of every test case (`--top=0`).
+
+`slow` exits with `1` while a test case fails, because the time of a failed test is not reliable. It writes the
+durations of the test files to `.test-redundancy/durations.json` like `analyse`, and it never writes the baseline, so it
+does not change what `verify` compares with.
 
 ## Comparing across files
 
