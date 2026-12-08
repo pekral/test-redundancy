@@ -170,7 +170,7 @@ function coverageReportProject(): string
     $configuration = (string) file_get_contents($project . '/phpunit.xml');
     file_put_contents($project . '/phpunit.xml', str_replace(
         '</phpunit>',
-        '<coverage><report><clover outputFile="clover-from-xml.xml"/></report></coverage></phpunit>',
+        '<coverage><report><clover outputFile="clover-from-xml.xml"/><html outputDirectory="html-from-xml"/></report></coverage></phpunit>',
         $configuration,
     ));
 

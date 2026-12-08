@@ -60,7 +60,8 @@ final readonly class TestRunner
             $this->binary,
             ...$paths,
             ...$this->configurationArguments(),
-            ...($coverageFile === null ? ['--no-coverage'] : ['--coverage-php=' . $coverageFile]),
+            '--no-coverage',
+            ...($coverageFile === null ? [] : ['--coverage-php=' . $coverageFile]),
             '--log-junit=' . $junitFile,
             '--cache-directory=' . $this->cacheDirectory(),
         ];

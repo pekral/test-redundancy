@@ -40,6 +40,7 @@ it('builds the Pest command', function (): void {
             'vendor/bin/pest',
             'tests',
             '--configuration=' . $directory . '/phpunit.xml.dist',
+            '--no-coverage',
             '--coverage-php=coverage.php',
             '--log-junit=junit.xml',
             '--cache-directory=' . $runner->cacheDirectory(),
@@ -54,8 +55,8 @@ it('builds the PHPUnit command', function (): void {
     $directory = projectWithBinaries('phpunit');
     $runner = TestRunner::detect(Configuration::load($directory));
 
-    expect(array_slice(fromRunner($runner->command(['tests'], coverageFile: 'coverage.php', junitFile: 'junit.xml')), 0, 3))
-        ->toBe(['vendor/bin/phpunit', 'tests', '--coverage-php=coverage.php']);
+    expect(array_slice(fromRunner($runner->command(['tests'], coverageFile: 'coverage.php', junitFile: 'junit.xml')), 0, 4))
+        ->toBe(['vendor/bin/phpunit', 'tests', '--no-coverage', '--coverage-php=coverage.php']);
 
     removeDirectory($directory);
 });

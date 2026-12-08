@@ -44,6 +44,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The tool waits until every concurrent group has ended before it reads the JUnit and the coverage of the first group,
   so a group that writes more than a pipe holds while the tool processes another group's result no longer stops. The
   analysis result and the order of the output do not change (#247).
+- The run with per-test coverage, which `analyse` and `slow` start, writes only its own coverage data. It no longer writes
+  the coverage reports that `phpunit.xml` configures, such as `<html>` or `<clover>`, into the project, and the creation
+  of those reports no longer counts into the times of the tests. The analysis result does not change (#255).
 
 ### Changed
 
