@@ -10,10 +10,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- The `slow` command runs the suite once and reports the slowest tests and files from the JUnit log, the wall time, and
-  for each test at or above `--threshold` (default `1` second) one proven cause, the evidence, a fix that keeps the
-  assertions and the step that confirms it: `storage-reset`, `network`, `real-wait`, `heavy-setup`,
-  `single-record-writes`, `external-resource` or `unclassified`. A slow test that other tests cover also carries a
+- The `slow` command runs the suite once, runs the files with failed tests again, and reports the slowest tests and
+  files from the JUnit log, the wall time, and for each listed test at or above `--threshold` (default `1` second) one
+  cause the tool proves, with the evidence, a fix that keeps the assertions and the step that confirms it:
+  `storage-reset`, `network`, `real-wait`, `heavy-setup`, `single-record-writes` or `external-resource`; or
+  `unclassified` with no fix when nothing proves a cause. A slow test that other tests cover also carries a
   separate `redundancy` entry with the action, the covering tests, the steps and a recommendation, because redundancy is
   not a cause of the time. The run times a test, never a single cause, so when several causes match one test, the
   cause is the first in the fixed order and `causeOrder` says so. `alsoMatched` lists the other causes in JSON and in
@@ -46,12 +47,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The tool waits until every concurrent group has ended before it reads the JUnit and the coverage of the first group,
   so a group that writes more than a pipe holds while the tool processes another group's result no longer stops. The
   analysis result and the order of the output do not change (#247).
-- The run with per-test coverage, which `analyse` and `slow` start, writes only its own coverage data. It no longer writes
-  the coverage reports that `phpunit.xml` configures, such as `<html>` or `<clover>`, into the project, and the creation
-  of those reports no longer counts into the times of the tests. The analysis result does not change (#255).
+- The run with per-test coverage, which `analyse`, `slow`, `map` and `verify` start, writes only its own coverage data.
+  It no longer writes the coverage reports that `phpunit.xml` configures, such as `<html>` or `<clover>`, into the
+  project, and the creation of those reports no longer counts into the wall time of `slow`. The analysis result does not
+  change (#255).
 
 ### Changed
 
+- `Pekral\TestRedundancy\Fingerprint\OrderTokens::withoutImplied()` takes a third required parameter,
+  `array $coveringDifference`, the difference of the covering test (#217). Code that calls it directly passes that list
+  as the third argument; the CLI and its JSON report do not change.
 - The README is shortened to the install path and a first run. Commands and options, configuration, the report fields
   and the analysis rules moved unchanged to `docs/usage.md`, `docs/report.md`, `docs/reference.md` and
   `docs/development.md`.

@@ -55,8 +55,8 @@ processes, and picks `vendor/bin/pest` when it exists, otherwise `vendor/bin/php
    ```
 
    > [!WARNING]
-   > The tests always run in parallel, on the test tokens 1…`processes`. Never start the tool next to another run of
-   > the same suite.
+   > The tests run in parallel groups on the test tokens 1…`processes`; a single test file runs in one process. Never
+   > start the tool next to another run of the same suite.
 
 2. Act on each candidate, from the top: the report puts the slowest candidates first. Follow its `steps`, see
    [How to read a candidate](docs/report.md#how-to-read-a-candidate).
@@ -80,9 +80,10 @@ vendor/bin/test-redundancy slow tests/Feature --threshold=0.5 --top=50
 vendor/bin/test-redundancy slow --durations=plain
 ```
 
-`slow` runs the suite once, reads the time of every test from the JUnit log, and lists the slowest tests and files. Each
-test at or above `--threshold` (default `1` second) gets one proven cause, the evidence, a fix that keeps every
-assertion, and the step that confirms it. It reads the test file and the functions of `tests/Pest.php` the test calls.
+`slow` runs the suite once, runs the files with failed tests again, reads the time of every test from the JUnit log, and
+lists the slowest tests and files. Each listed test at or above `--threshold` (default `1` second) gets one cause the
+tool proves, with the evidence, a fix that keeps every assertion, and the step that confirms it, or `unclassified` with
+no fix when nothing proves a cause. It reads the test file and the functions of `tests/Pest.php` the test calls.
 
 | Cause | The tool proves it from |
 | --- | --- |
@@ -94,9 +95,11 @@ assertion, and the step that confirms it. It reads the test file and the functio
 | `external-resource` | a connection, a process or a folder created in `setUp()` or `beforeEach()`, or a process started in a function of `tests/Pest.php`, and the same shared cost |
 | `unclassified` | nothing: the tool never guesses, and `confirmWith` names the step that settles it |
 
-The report also marks a slow test that ran beside another process (`contention`) and the file that holds the wall time
-of the parallel run (`holdsWallTime`), and lists redundancy apart from the cause. By default every time includes the
-overhead of the coverage driver; `--durations=plain` takes the times from a run without it. The tool reports and
+The report also marks a slow `unclassified` test that started while another process was still running (`contention`),
+and every file that needs more seconds in one process than the even share of the run (`holdsWallTime`). It lists
+redundancy apart from the cause. By default every time includes the overhead of the coverage driver;
+`--durations=plain` takes the times from a run without it, and the `redundancy` entries then come from a second run with
+per-test coverage. The tool reports and
 proposes; it never edits your tests. See [Finding slow tests](docs/usage.md#finding-slow-tests) and
 [The slow report](docs/report.md#the-slow-report).
 
