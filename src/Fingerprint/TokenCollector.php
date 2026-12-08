@@ -4,8 +4,6 @@ declare(strict_types = 1);
 
 namespace Pekral\TestRedundancy\Fingerprint;
 
-use Pest\Expectation;
-use Pest\Mixins\Expectation as ExpectationMixin;
 use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArrayItem;
@@ -41,8 +39,6 @@ final class TokenCollector
         . '(?:key:)?(?:value|const):~';
 
     private const string KEY_PREFIX = 'key:';
-
-    private const array TEST_CASE_CLASSES = ['self', 'static', 'parent', 'assert', 'testcase'];
 
     private const string BOUND_PREFIX = 'bound:';
 
@@ -149,7 +145,7 @@ final class TokenCollector
                 ? self::negation($node->var) . 'call:' . $node->name->toString()
                 : null,
             $node instanceof StaticCall => $node->class instanceof Name && $node->name instanceof Identifier
-                ? sprintf('call:%s::%s', $node->class->toString(), $node->name->toString())
+                ? sprintf('call:%s::%s', TokenKind::qualifier($node->class), $node->name->toString())
                 : null,
             $node instanceof FuncCall => FunctionToken::of($node),
             $node instanceof New_ => $node->class instanceof Name ? 'new:' . $node->class->toString() : null,
@@ -363,24 +359,13 @@ final class TokenCollector
     {
         return !self::isNegation($propertyFetch)
             && $propertyFetch->name instanceof Identifier
-            && self::isExpectationMethod($propertyFetch->name->toString())
+            && TokenKind::isExpectationMethod($propertyFetch->name->toString())
             && AssertionSubject::isExpectationChain($propertyFetch->var);
     }
 
     private static function isAssertion(string $method, string $qualifier): bool
     {
-        return (str_starts_with($method, 'assert') || str_starts_with($method, 'expect') || self::isExpectationMethod($method))
-            && ($qualifier === '' || self::isTestCaseClass($qualifier));
-    }
-
-    private static function isTestCaseClass(string $class): bool
-    {
-        return in_array(strtolower(substr($class, (int) strrpos('\\' . $class, '\\'))), self::TEST_CASE_CLASSES, strict: true);
-    }
-
-    private static function isExpectationMethod(string $method): bool
-    {
-        return method_exists(Expectation::class, $method) || method_exists(ExpectationMixin::class, $method);
+        return TokenKind::isAssertionMethod($method) && !TokenKind::isProjectClass($qualifier);
     }
 
     private static function isNegation(Expr $node): bool

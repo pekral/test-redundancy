@@ -20,8 +20,10 @@ difference. Read them when a verdict surprises you.
   missing argument value is another input, so the value is listed in `coveringDiffersBy` and the action is `keep` for a
   literal value (see [Other combinations of input values](report.md#other-combinations-of-input-values)), or `review`. A
   value passed only to an assertion, such as a Pest expectation (`toBe`) or a PHPUnit `assert*` or `expect*` call, does
-  not count. A static call of another class than `self`, `static`, `parent`, `Assert` or `TestCase`, such as
-  `Validator::assertFields($answer)`, is code under test, not an assertion. A value that is not a literal counts too: a
+  not count. A static call of a class that the `autoload` section of `composer.json` declares (not `autoload-dev`) and
+  that the test file names through its `use` imports, such as `Validator::assertFields($answer)`, is code under test, not an
+  assertion. A static `assert*` or `expect*` call of any other class, such as `Assert::assertSame()` or the facade fake
+  `Queue::assertPushed()`, stays an assertion. A value that is not a literal counts too: a
   variable, a property or a call result in an argument position that the candidate does not fill carries the token
   `in:<call>#<position>/non-literal`, such as `in:function:logEvent#3/non-literal` for the fourth argument `$url` of `logEvent($account, $campaign, $contact, $url)`.
 - **No missing call or object.** The covering test has a call, function or `new` expression that the candidate lacks,

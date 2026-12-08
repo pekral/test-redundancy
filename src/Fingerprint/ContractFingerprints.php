@@ -38,6 +38,7 @@ final class ContractFingerprints
 
         if ($declarations instanceof ClassDeclarations) {
             new NodeTraverser(new NameResolver(new Collecting(), ['replaceNodes' => false]))->traverse($statements);
+            $declarations->markProjectClassCalls($statements);
         }
 
         $pest = PestFingerprints::analyse($statements, $declarations);

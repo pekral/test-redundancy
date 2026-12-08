@@ -8,6 +8,7 @@ use PhpParser\Error;
 use PhpParser\Node\Const_;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ClassConstFetch;
+use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\Int_;
@@ -18,6 +19,7 @@ use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\Enum_;
 use PhpParser\Node\Stmt\EnumCase;
 use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
 use Symfony\Component\Filesystem\Path;
 
@@ -31,10 +33,14 @@ final class ClassDeclarations
     /** @var array<string, \PhpParser\Node\Stmt\ClassLike|null> */
     private array $byClass = [];
 
+    /** @var array<string, bool> */
+    private array $productionClasses = [];
+
     /**
      * @param array<string, list<string>> $psr4
+     * @param array<string, list<string>> $productionPsr4
      */
-    private function __construct(private readonly string $projectRoot, private readonly array $psr4)
+    private function __construct(private readonly string $projectRoot, private readonly array $psr4, private readonly array $productionPsr4)
     {
     }
 
@@ -44,7 +50,27 @@ final class ClassDeclarations
             ? json_decode((string) file_get_contents($projectRoot . '/composer.json'), associative: true)
             : null;
 
-        return new self($projectRoot, self::psr4Of($composer, 'autoload-dev', self::psr4Of($composer, 'autoload', [])));
+        $productionPsr4 = self::psr4Of($composer, 'autoload', []);
+
+        return new self($projectRoot, self::psr4Of($composer, 'autoload-dev', $productionPsr4), $productionPsr4);
+    }
+
+    /**
+     * @param array<\PhpParser\Node\Stmt> $statements
+     */
+    public function markProjectClassCalls(array $statements): void
+    {
+        foreach (new NodeFinder()->findInstanceOf($statements, StaticCall::class) as $call) {
+            $class = $call->class;
+
+            if ($class instanceof Name && $call->name instanceof Identifier && TokenKind::isAssertionMethod($call->name->toString())) {
+                $resolved = self::resolvedName($class);
+
+                if ($resolved !== null && $this->declaresProductionClass($resolved)) {
+                    $class->setAttribute(TokenKind::PROJECT_CLASS_ATTRIBUTE, $resolved);
+                }
+            }
+        }
     }
 
     /**
@@ -108,6 +134,21 @@ final class ClassDeclarations
         return $resolved instanceof Name && !$class->isSpecialClassName() ? $resolved->toString() : null;
     }
 
+    private function declaresProductionClass(string $class): bool
+    {
+        return $this->productionClasses[$class] ??= $this->declaredInRoots($class, $this->productionPsr4) instanceof ClassLike;
+    }
+
+    /**
+     * @param array<string, list<string>> $psr4
+     */
+    private function declaredInRoots(string $class, array $psr4): ?ClassLike
+    {
+        $path = $this->pathOf($class, $psr4);
+
+        return $path === null ? null : $this->declaredIn($path, $class);
+    }
+
     private function declaredIn(string $path, string $class): ?ClassLike
     {
         $shortName = substr((string) strrchr('\\' . $class, '\\'), 1);
@@ -151,26 +192,28 @@ final class ClassDeclarations
         }
 
         if (!array_key_exists($class, $this->byClass)) {
-            $path = $this->pathOf($class);
-            $this->byClass[$class] = $path === null ? null : $this->declaredIn($path, $class);
+            $this->byClass[$class] = $this->declaredInRoots($class, $this->psr4);
         }
 
         return $this->byClass[$class];
     }
 
-    private function pathOf(string $class): ?string
+    /**
+     * @param array<string, list<string>> $psr4
+     */
+    private function pathOf(string $class, array $psr4): ?string
     {
         if (!array_all(explode('\\', $class), static fn (string $segment): bool => preg_match(self::CLASS_SEGMENT, $segment) === 1)) {
             return null;
         }
 
-        $prefixes = array_filter(array_keys($this->psr4), static fn (string $prefix): bool => str_starts_with($class, $prefix));
+        $prefixes = array_filter(array_keys($psr4), static fn (string $prefix): bool => str_starts_with($class, $prefix));
         usort($prefixes, static fn (string $first, string $second): int => strlen($second) <=> strlen($first));
         $relativePath = static fn (string $prefix): string => str_replace('\\', '/', substr($class, strlen($prefix))) . '.php';
         $paths = array_merge(...array_map(
             fn (string $prefix): array => array_map(
                 fn (string $directory): ?string => $this->guarded(Path::join($directory, $relativePath($prefix))),
-                $this->psr4[$prefix],
+                $psr4[$prefix],
             ),
             $prefixes,
         ));
