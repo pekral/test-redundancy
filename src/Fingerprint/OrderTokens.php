@@ -13,6 +13,11 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\Cast;
 use PhpParser\Node\Expr\Cast\Double;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\MethodCall;
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\NullsafeMethodCall;
+use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Nop;
@@ -32,8 +37,10 @@ final class OrderTokens
 
     private const string CALLS_PREFIX = 'calls:';
 
+    private const string SHAPES_PREFIX = 'callshapes:';
+
     private const string PATTERN = '~^(?:in:(?:[^\'/]|\'(?:[^\'\\\\]|\\\\.)*\'|/)*/)?('
-        . self::KEYS_PREFIX . '|' . self::ITEMS_PREFIX . '|' . self::CALLS_PREFIX . ')~';
+        . self::KEYS_PREFIX . '|' . self::ITEMS_PREFIX . '|' . self::CALLS_PREFIX . '|' . self::SHAPES_PREFIX . ')~';
 
     public static function isToken(string $token): bool
     {
@@ -56,7 +63,9 @@ final class OrderTokens
             }
         }
 
-        $arrangesSameParts = array_all([...$difference, ...$coveringDifference], self::isToken(...));
+        $changed = [...$difference, ...$coveringDifference];
+        $arrangesSameParts = array_all($changed, self::isToken(...))
+            && !array_any($changed, static fn (string $token): bool => self::prefixOf($token) === self::SHAPES_PREFIX);
 
         return array_values(array_filter(
             $difference,
@@ -65,6 +74,7 @@ final class OrderTokens
 
                 return match (true) {
                     $prefix === null => true,
+                    $prefix === self::SHAPES_PREFIX => false,
                     str_ends_with($prefix, self::KEYS_PREFIX) => !array_any(
                         $keys,
                         static fn (array $key): bool => str_starts_with($token, $key[0] . $key[1] . '>')
@@ -110,13 +120,15 @@ final class OrderTokens
      */
     public static function ofArrangingCalls(array $statements): array
     {
-        return self::pairs(array_map(
-            static fn (Expr $call): array => [self::CALLS_PREFIX, self::sourceOf($call)],
-            array_values(array_filter(array_map(self::arrangingCallOf(...), $statements))),
-        ));
+        $calls = array_values(array_filter(array_map(self::arrangingCallOf(...), $statements)));
+
+        return TokenCollector::sum(
+            self::pairs(array_map(static fn (Expr $call): array => [self::CALLS_PREFIX, self::sourceOf($call)], $calls)),
+            self::pairs(array_map(static fn (Expr $call): array => [self::SHAPES_PREFIX, self::shapeOf($call)], $calls)),
+        );
     }
 
-    public static function sourceOf(Expr $element): string
+    public static function sourceOf(Node $element): string
     {
         return new Standard()->prettyPrint(new NodeTraverser(new CloningVisitor(), new class () extends NodeVisitorAbstract {
 
@@ -132,6 +144,29 @@ final class OrderTokens
             }
 
         })->traverse([$element]));
+    }
+
+    private static function shapeOf(Expr $call): string
+    {
+        $shape = new NodeTraverser(new CloningVisitor(), new class () extends NodeVisitorAbstract {
+
+            public function leaveNode(Node $node): null
+            {
+                if ($node instanceof FuncCall
+                    || $node instanceof MethodCall
+                    || $node instanceof NullsafeMethodCall
+                    || $node instanceof StaticCall
+                    || $node instanceof New_
+                ) {
+                    $node->args = [];
+                }
+
+                return null;
+            }
+
+        })->traverse([$call]);
+
+        return self::sourceOf($shape[0]);
     }
 
     /**
