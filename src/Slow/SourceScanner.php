@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Pekral\TestRedundancy\Slow;
 
+use ArrayObject;
 use Pekral\TestRedundancy\Fingerprint\ContractFingerprints;
 use Pekral\TestRedundancy\Fingerprint\TestNodes;
 use PhpParser\Node;
@@ -153,10 +154,10 @@ final class SourceScanner
         }
 
         $findings = [];
-        $read = [];
+        $read = new ArrayObject();
 
         foreach ($first as [$call, $helper]) {
-            if (isset($read[$helper->name->toLowerString()])) {
+            if ($read->offsetExists($helper->name->toLowerString())) {
                 continue;
             }
 
@@ -170,10 +171,10 @@ final class SourceScanner
 
     /**
      * @param list<string> $path
-     * @param array<string, true> $read
+     * @param \ArrayObject<string, true> $read
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private static function inHelper(Function_ $helper, SharedHelpers $helpers, array $path, array &$read): array
+    private static function inHelper(Function_ $helper, SharedHelpers $helpers, array $path, ArrayObject $read): array
     {
         $read[$helper->name->toLowerString()] = true;
         $path = [...$path, $helper->name->toString() . '()'];
@@ -188,10 +189,10 @@ final class SourceScanner
 
     /**
      * @param list<string> $path
-     * @param array<string, true> $read
+     * @param \ArrayObject<string, true> $read
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private static function inHelperNode(Node $node, SharedHelpers $helpers, array $path, array &$read): array
+    private static function inHelperNode(Node $node, SharedHelpers $helpers, array $path, ArrayObject $read): array
     {
         $next = self::unreadHelper($node, $helpers, $read);
         $tooDeep = $next instanceof Function_ && count($path) >= self::HELPER_DEPTH;
@@ -205,9 +206,9 @@ final class SourceScanner
     }
 
     /**
-     * @param array<string, true> $read
+     * @param \ArrayObject<string, true> $read
      */
-    private static function unreadHelper(Node $node, SharedHelpers $helpers, array $read): ?Function_
+    private static function unreadHelper(Node $node, SharedHelpers $helpers, ArrayObject $read): ?Function_
     {
         $helper = $node instanceof FuncCall ? self::helperOf($node, $helpers) : null;
 
