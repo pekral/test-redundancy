@@ -17,6 +17,8 @@ final readonly class CoverageRun
 
     private const int TIMEOUT_SECONDS = 7_200;
 
+    private const int POLL_MICROSECONDS = 10_000;
+
     private const string TEST_CASE = 'PHPUnit\\Framework\\TestCase';
 
     private const string DECLARES_NO_TEST_CASE = 'require $argv[1]; $before = get_declared_classes(); require $argv[2];'
@@ -158,6 +160,7 @@ final readonly class CoverageRun
         $secondsByFile = [];
 
         foreach ($runs as [$process, $coverageFile, $junitFile, $paths]) {
+            $this->drainWhileRunning($process, $runs);
             $exitCode = $process->wait();
             $junit = JunitIndex::fromFile(
                 $junitFile,
@@ -180,6 +183,21 @@ final readonly class CoverageRun
         $this->recordDurations($secondsByFile);
 
         return new CoverageResult($linesByTest, $failedTests, $secondsByTest, []);
+    }
+
+    /**
+     * @param list<array{0: \Symfony\Component\Process\Process, 1: string, 2: string, 3: list<string>}> $runs
+     */
+    private function drainWhileRunning(Process $awaited, array $runs): void
+    {
+        while ($awaited->isRunning()) {
+            foreach ($runs as [$process]) {
+                $process->checkTimeout();
+                $process->isRunning();
+            }
+
+            usleep(self::POLL_MICROSECONDS);
+        }
     }
 
     /**
