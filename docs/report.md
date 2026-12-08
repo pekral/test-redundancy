@@ -193,7 +193,7 @@ file, because there a single test case is compared with the test cases of other 
 | `summary.threshold`, `summary.slowTests` | The threshold in seconds, and the number of tests at or above it, also those the list leaves out. |
 | `summary.testCases`, `summary.testFiles`, `summary.failedTests` | The test cases and files of the run, and the test cases that failed. |
 | `summary.processes` | The number of processes that ran the test files at the same time. `null` when the run has no schedule, because it ran files again after a failure. |
-| `openPoints` | What the report cannot settle: slow tests it did not list, slow tests with no proven cause, failed tests, tests that failed and passed on a retry (their times come from the retry run), a run with no schedule of its processes, and the files it did not read. |
+| `openPoints` | What the report cannot settle: slow tests it did not list, slow tests with no proven cause, slow tests that call a function of `tests/Pest.php` that the report cannot read, failed tests, tests that failed and passed on a retry (their times come from the retry run), a run with no schedule of its processes, and the files it did not read. |
 | `workflow` | The rules an agent follows for the whole report. |
 
 Each entry of `tests`:
@@ -205,7 +205,7 @@ Each entry of `tests`:
 | `cause` | Exactly one of `storage-reset`, `network`, `real-wait`, `heavy-setup`, `single-record-writes`, `external-resource`, or `unclassified`. Redundancy is never a cause. When the tool finds more than one, `cause` is the first in the fixed order — see `causeOrder`. |
 | `alsoMatched` | The other causes the tool found in the same test, in the fixed order. The text report prints them as `also matched`. |
 | `causeOrder` | `null` when one cause or none matches. Otherwise one sentence that says the run does not time a single cause, so it cannot show which matching cause costs more, and that `cause` and `alsoMatched` follow the fixed order. |
-| `evidence` | The lines of the test file that prove the cause. Empty for `unclassified`. |
+| `evidence` | The lines of the test file, or of the function of `tests/Pest.php` that the test calls, that prove the cause. For `unclassified` it is empty, or it names the call of a function of `tests/Pest.php` that the report cannot read. |
 | `contention` | Only for a slow `unclassified` test, otherwise `null`: whether the test ran while other processes ran. An object with `status` and `evidence`, see below. |
 | `fix` | The fix for the cause. It never changes an assertion and never deletes a test. `unclassified` proposes no fix, and neither does a test with `contention.status` `affected`. |
 | `confirmWith` | The step that confirms the cause, such as a profiler run of the test alone, or a run with the network cut. For `contention.status` `affected` it is a run of the test alone, which settles the contention. The tool never runs a profiler or cuts the network itself. |

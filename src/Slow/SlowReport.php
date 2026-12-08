@@ -57,15 +57,12 @@ final readonly class SlowReport implements JsonSerializable
     public function openPoints(): array
     {
         $listedSlowTests = count(array_filter($this->tests, static fn (SlowTest $test): bool => $test->slow));
-        $unclassified = count(array_filter($this->tests, static fn (SlowTest $test): bool => $test->cause === Cause::Unclassified));
 
         return array_values(array_filter([
             $this->slowTests > $listedSlowTests
                 ? sprintf('%d slow tests are not listed. Run with --top=0 to list every test.', $this->slowTests - $listedSlowTests)
                 : null,
-            $unclassified > 0
-                ? sprintf('%d slow tests have no proven cause. Settle each with the step in its confirmWith.', $unclassified)
-                : null,
+            ...$this->unclassifiedPoints(),
             $this->failedTests > 0
                 ? sprintf('%d tests failed in the run, so their durations are unreliable. Fix them and run slow again.', $this->failedTests)
                 : null,
@@ -80,10 +77,10 @@ final readonly class SlowReport implements JsonSerializable
                     . 'The report cannot prove which tests ran at the same time or which file holds the wall time.'
                 : null,
             $this->slowTests > 0
-                ? 'The causes come from the test file. A hook, a trait or a helper in another file, such as tests/Pest.php '
-                    . 'or a base test case, is not read.'
+                ? 'The causes come from the test file and from the functions of tests/Pest.php that its tests call. '
+                    . 'A hook, a trait or a function in any other file, such as a base test case, is not read.'
                 : null,
-        ]));
+        ], static fn (?string $point): bool => $point !== null));
     }
 
     /**
@@ -107,6 +104,31 @@ final readonly class SlowReport implements JsonSerializable
             'tests' => $this->tests,
             'tool' => 'pekral/test-redundancy',
             'workflow' => self::WORKFLOW,
+        ];
+    }
+
+    /**
+     * @return list<string|null>
+     */
+    private function unclassifiedPoints(): array
+    {
+        $unclassified = count(array_filter($this->tests, static fn (SlowTest $test): bool => $test->cause === Cause::Unclassified));
+        $unreadHelpers = count(array_filter(
+            $this->tests,
+            static fn (SlowTest $test): bool => $test->cause === Cause::Unclassified && $test->evidence !== [],
+        ));
+
+        return [
+            $unclassified > 0
+                ? sprintf('%d slow tests have no proven cause. Settle each with the step in its confirmWith.', $unclassified)
+                : null,
+            $unreadHelpers > 0
+                ? sprintf(
+                    '%d slow tests with no proven cause call a function of tests/Pest.php that the report cannot read. '
+                    . 'The evidence of each test names the call.',
+                    $unreadHelpers,
+                )
+                : null,
         ];
     }
 

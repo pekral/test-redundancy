@@ -19,8 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `affected` when another process was still running when the test started, with no fix of the test body, because the run
   has no time of the test alone; `alone`; or `unproven` when the run recorded no schedule. A file that needs more
   seconds in one process than the even share of the run carries `holdsWallTime`, the evidence and a fix that splits it.
+  The report follows a call of a test, or of its `beforeEach()` hook, to a function declared in `tests/Pest.php`, and from
+  there to the other functions of that file, and names the cost it proves there, such as a process that the function
+  starts. A function it cannot read stays `unclassified`, its `evidence` names the call and `openPoints` says so.
   `--top` limits the list, JSON is the default
-  and `--format=text` is for people. README *Slow tests* lists the causes (#232, #244, #238, #242).
+  and `--format=text` is for people. README *Slow tests* lists the causes (#232, #244, #238, #242, #241).
 
 ### Fixed
 

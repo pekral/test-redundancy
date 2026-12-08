@@ -59,6 +59,7 @@ final readonly class SlowAnalysis
     {
         $scans = [];
         $tests = [];
+        $helpers = null;
 
         foreach (array_slice($ranked, 0, $this->limit(), preserve_keys: true) as $testKey => $seconds) {
             $measured = new SlowTest($testKey, $seconds, slow: $seconds >= $this->threshold);
@@ -70,7 +71,8 @@ final readonly class SlowAnalysis
             }
 
             $file = $measured->file();
-            $scans[$file] ??= SourceScanner::scan($this->projectRoot . DIRECTORY_SEPARATOR . $file);
+            $helpers ??= SharedHelpers::in($this->projectRoot);
+            $scans[$file] ??= SourceScanner::scan($this->projectRoot . DIRECTORY_SEPARATOR . $file, $helpers);
             $tests[] = $this->classified($measured, $files[$file], $candidates[$testKey] ?? null, $scans[$file], $schedule);
         }
 
@@ -212,7 +214,10 @@ final readonly class SlowAnalysis
     {
         return array_values(array_filter(
             Cause::cases(),
-            static fn (Cause $cause): bool => array_any($findings, static fn (Finding $finding): bool => $finding->cause === $cause),
+            static fn (Cause $cause): bool => $cause !== Cause::Unclassified && array_any(
+                $findings,
+                static fn (Finding $finding): bool => $finding->cause === $cause,
+            ),
         ));
     }
 

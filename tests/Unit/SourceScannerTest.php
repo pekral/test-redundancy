@@ -4,17 +4,33 @@ declare(strict_types = 1);
 
 use Pekral\TestRedundancy\Slow\Cause;
 use Pekral\TestRedundancy\Slow\Finding;
+use Pekral\TestRedundancy\Slow\SharedHelpers;
 use Pekral\TestRedundancy\Slow\SourceScanner;
+use PhpParser\Node;
+use PhpParser\Node\Expr\Eval_;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Name;
+use PhpParser\NodeFinder;
+use PhpParser\ParserFactory;
 
 /**
  * @return array<string, list<\Pekral\TestRedundancy\Slow\Finding>>
  */
-function scanSource(string $source): array
+function scanSource(string $source, string $pest = ''): array
 {
-    $file = temporaryDirectory() . '/SampleTest.php';
+    $project = temporaryDirectory();
+    $file = $project . '/SampleTest.php';
     file_put_contents($file, "<?php\n\ndeclare(strict_types = 1);\n\n" . $source);
 
-    return SourceScanner::scan($file);
+    if ($pest !== '') {
+        mkdir($project . '/tests');
+        file_put_contents($project . '/tests/Pest.php', "<?php\n\ndeclare(strict_types = 1);\n\n" . $pest);
+    }
+
+    return SourceScanner::scan($file, SharedHelpers::in($project));
 }
 
 /**
@@ -180,6 +196,161 @@ it('returns nothing for a file that is missing or does not parse', function (): 
     $file = temporaryDirectory() . '/BrokenTest.php';
     file_put_contents($file, '<?php it(');
 
-    expect(SourceScanner::scan(temporaryDirectory() . '/MissingTest.php'))->toBe([])
-        ->and(SourceScanner::scan($file))->toBe([]);
+    expect(SourceScanner::scan(temporaryDirectory() . '/MissingTest.php', SharedHelpers::in(temporaryDirectory())))->toBe([])
+        ->and(SourceScanner::scan($file, SharedHelpers::in(temporaryDirectory())))->toBe([]);
 });
+
+function helperTestSource(string $call = 'prepare();'): string
+{
+    return "it('works', function (): void {\n    {$call}\n});\n";
+}
+
+it('follows the call of a test into a function of tests/Pest.php and names the cost the function proves (#241)', function (
+    string $statement,
+    string $cause,
+    string $evidence,
+): void {
+    $findings = scanSource(helperTestSource(), "function prepare(): void\n{\n    {$statement}\n}\n")['it works'] ?? [];
+
+    expect(causesOf($findings))->toBe([$cause])
+        ->and($findings)->toHaveCount(1)
+        ->and($findings[0]->evidence)->toBe('test body, line 6: prepare() in tests/Pest.php, line 7: ' . $evidence);
+})->with([
+    'a database reset' => ['Artisan::call(\'migrate:fresh\');', 'storage-reset', 'the command "migrate:fresh" resets the database'],
+    'a DNS lookup' => ['gethostbyname(\'example.com\');', 'network', 'gethostbyname() reaches the network'],
+    'a process function' => ['shell_exec(\'git init\');', 'external-resource', 'shell_exec() starts a process'],
+    'a process object' => ['$process = new Process([\'git\', \'init\']);', 'external-resource', 'new Process() starts a process'],
+    'a record written in a loop' => [
+        'foreach ([1, 2] as $number) { $repository->save($number); }',
+        'single-record-writes',
+        'a record write runs once for each pass of a loop',
+    ],
+    'a wait' => ['usleep(1000);', 'real-wait', 'usleep() waits for real time'],
+]);
+
+it('follows a function of tests/Pest.php that another function of the file calls and names the whole path (#241)', function (): void {
+    $pest = "function prepare(): void\n{\n    foreach (['a'] as \$name) {\n        inner(\$name);\n    }\n}\n\n"
+        . "function inner(string \$name): void\n{\n    run(\$name);\n}\n\n"
+        . "function run(string \$name): void\n{\n    \$process = new Process([\$name]);\n}\n";
+
+    $findings = scanSource(helperTestSource(), $pest)['it works'] ?? [];
+
+    expect($findings)->toHaveCount(1)
+        ->and($findings[0]->cause)->toBe(Cause::ExternalResource)
+        ->and($findings[0]->evidence)->toBe(
+            'test body, line 6: prepare() → inner() → run() in tests/Pest.php, line 19: new Process() starts a process',
+        );
+});
+
+it('follows a function of tests/Pest.php that the beforeEach hook calls and names each function once (#241)', function (): void {
+    $source = "beforeEach(function (): void {\n    prepare();\n    PREPARE();\n});\n\nit('works', function (): void {\n    expect(1)->toBe(1);\n});\n";
+
+    $findings = scanSource($source, "function prepare(): void\n{\n    shell_exec('git init');\n}\n")['it works'] ?? [];
+
+    expect($findings)->toHaveCount(1)
+        ->and($findings[0]->evidence)->toBe(
+            'per-test hook (setUp or beforeEach), line 6: prepare() in tests/Pest.php, line 7: shell_exec() starts a process',
+        );
+});
+
+it('names no cost for a call that is not a function of tests/Pest.php or has no proven cost (#241)', function (string $call, string $pest): void {
+    expect(scanSource(helperTestSource($call), $pest)['it works'] ?? [])->toBe([]);
+})->with([
+    'a file that does not parse' => ['prepare();', 'function prepare( {'],
+    'a function that calls itself' => ['prepare();', 'function prepare(): void { prepare(); }'],
+    'a function that the file does not declare' => ['prepare();', 'function other(): void { shell_exec(\'git init\'); }'],
+    'a function with a cost that is no proof in a helper' => [
+        'prepare();',
+        'function prepare(): void { mkdir(\'/tmp/folder\'); $calculator = new Calculator(); }',
+    ],
+    'a method with the name of a function of the file' => ['$this->prepare();', 'function prepare(): void { shell_exec(\'git init\'); }'],
+    'a namespaced function with the name of a function of the file' => ['Other\\prepare();', 'function prepare(): void { shell_exec(\'git init\'); }'],
+    'a static call with the name of a function of the file' => ['Setup::prepare();', 'function prepare(): void { shell_exec(\'git init\'); }'],
+    'two functions that call each other' => ['prepare();', 'function prepare(): void { inner(); } function inner(): void { prepare(); }'],
+]);
+
+it('finds a function declared in a condition or a namespace of tests/Pest.php (#241)', function (): void {
+    $pest = "namespace Tests;\n\nif (!function_exists('prepare')) {\n    function prepare(): void\n    {\n        usleep(1);\n    }\n}\n";
+
+    expect(causesOf(scanSource(helperTestSource(), $pest)['it works'] ?? []))->toBe(['real-wait']);
+});
+
+it('marks a function of tests/Pest.php as not read when it calls through a variable, a callback, an include or an eval (#241)', function (
+    string $statement,
+    string $reason,
+): void {
+    $findings = scanSource(helperTestSource(), "function prepare(): void\n{\n    {$statement}\n}\n")['it works'] ?? [];
+
+    expect($findings)->toHaveCount(1)
+        ->and($findings[0]->cause)->toBe(Cause::Unclassified)
+        ->and($findings[0]->evidence)->toBe('test body, line 6: prepare() in tests/Pest.php, line 7: ' . $reason . ', which the report does not read');
+})->with([
+    'a call through a variable' => ['$build();', 'calls a function through a variable'],
+    'a call_user_func' => ['call_user_func(\'build\');', 'calls a function through call_user_func()'],
+    'a call_user_func_array' => ['\\call_user_func_array(\'build\', []);', 'calls a function through call_user_func_array()'],
+    'an eval' => ['eval(\'1;\');', 'evaluates code'],
+    'an include' => ['require __DIR__ . \'/helpers.php\';', 'includes a file'],
+]);
+
+it('marks a function as not read when the calls nest deeper than five functions of tests/Pest.php (#241)', function (): void {
+    $pest = '';
+
+    foreach (range(1, 7) as $level) {
+        $pest .= sprintf("function level%d(): void\n{\n    %s\n}\n\n", $level, $level < 7 ? 'level' . ($level + 1) . '();' : 'shell_exec(\'git init\');');
+    }
+
+    $findings = scanSource(helperTestSource('level1();'), $pest)['it works'] ?? [];
+
+    expect($findings)->toHaveCount(1)
+        ->and($findings[0]->cause)->toBe(Cause::Unclassified)
+        ->and($findings[0]->evidence)->toBe(
+            'test body, line 6: level1() → level2() → level3() → level4() → level5() in tests/Pest.php, line 27: '
+            . 'calls nest deeper than 5 functions, which the report does not read',
+        );
+});
+
+it('keeps both the cost and the unread call of a function of tests/Pest.php (#241)', function (): void {
+    $findings = scanSource(helperTestSource(), "function prepare(): void\n{\n    shell_exec('git init');\n    \$build();\n}\n")['it works'] ?? [];
+
+    expect(causesOf($findings))->toBe(['external-resource', 'unclassified']);
+});
+
+/**
+ * @return list<string>
+ */
+function slowClasses(): array
+{
+    $paths = glob(dirname(__DIR__, 2) . '/src/Slow/*.php');
+
+    if ($paths === false || $paths === []) {
+        throw new RuntimeException('No class found in src/Slow.');
+    }
+
+    return array_map(static fn (string $path): string => basename($path, '.php'), $paths);
+}
+
+/**
+ * @param \Closure(\PhpParser\Node): bool $matches
+ * @return list<int>
+ */
+function slowLinesOf(string $class, Closure $matches): array
+{
+    $source = file_get_contents(dirname(__DIR__, 2) . '/src/Slow/' . $class . '.php');
+    $statements = new ParserFactory()->createForHostVersion()->parse(is_string($source) ? $source : '') ?? [];
+
+    return array_values(array_map(static fn (Node $node): int => $node->getStartLine(), new NodeFinder()->find($statements, $matches)));
+}
+
+it('reads the source of the analysed project without evaluating, loading, reflecting or opening it (#241)', function (string $class): void {
+    $lines = slowLinesOf($class, static fn (Node $node): bool => $node instanceof Eval_
+        || $node instanceof Include_
+        || ($node instanceof FuncCall && $node->name instanceof Name && in_array($node->name->toLowerString(), [
+            'call_user_func', 'call_user_func_array', 'iterator_to_array', 'constant', 'defined', 'class_exists', 'enum_exists',
+            'function_exists', 'get_defined_functions', 'file_get_contents', 'fopen', 'file', 'readfile', 'parse_ini_file',
+            'glob', 'scandir', 'opendir',
+        ], strict: true))
+        || (($node instanceof New_ || $node instanceof StaticCall) && $node->class instanceof Name
+            && str_starts_with($node->class->getLast(), 'Reflection')));
+
+    expect($lines)->toBe([]);
+})->with(static fn (): array => slowClasses());

@@ -98,11 +98,14 @@ vendor/bin/test-redundancy slow tests/Feature --threshold=0.5 --top=50
 | `real-wait` | `sleep()`, `usleep()`, `time_nanosleep()` or `time_sleep_until()` |
 | `heavy-setup` | an object or a container call in `setUp()` or `beforeEach()`, and the fastest test of the file taking at least half of the time of the slow test |
 | `single-record-writes` | a record write (`create()`, `save()`, `insert()`) in a loop |
-| `external-resource` | a connection, a process or a folder created in `setUp()` or `beforeEach()`, and the same shared cost |
+| `external-resource` | a connection, a process or a folder created in `setUp()` or `beforeEach()`, or a process started in a function of `tests/Pest.php`, and the same shared cost |
 | `unclassified` | nothing: the tool never guesses, and `confirmWith` names the step that settles it |
 
 No fix changes an assertion. A test is never deleted unless the action of its `redundancy` entry is `delete`; any other
 action keeps the recommendation not to delete the test before a review.
+The tool also follows a call of a test, or of its `beforeEach()` hook, to a function declared in `tests/Pest.php` and
+proves the cost there, such as a process that a helper starts. A function it cannot read stays `unclassified`, and an open
+point says so.
 The tool reports and proposes; it never edits your tests. See [Finding slow tests](docs/usage.md#finding-slow-tests) and
 [The slow report](docs/report.md#the-slow-report).
 
