@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types = 1);
+
+namespace Pekral\TestRedundancy\Slow;
+
+use JsonSerializable;
+
+final readonly class SlowReport implements JsonSerializable
+{
+
+    private const array WORKFLOW = [
+        'Goal: a lower wall time with the same tests, the same result and the same covered lines. '
+        . 'Start at the top: tests are ordered by seconds, files by the sum of their seconds.',
+        'A test with slow: true took at least summary.threshold seconds. Each carries one cause, the evidence for it, '
+        . 'a fix and the step in confirmWith that confirms the cause. alsoMatched lists causes found in the same test that rank lower.',
+        'unclassified means the tool cannot prove a cause. Never guess one: settle it with the step in confirmWith.',
+        'Never change an assertion. Never delete a test unless its cause is redundant-test and the action in redundancy is "delete".',
+        'After a fix, run vendor/bin/test-redundancy verify and the suite: the same test count, the same result and a lower wall time.',
+        'Every duration includes the overhead of the coverage driver. Compare tests with each other.',
+        'openPoints lists what this report cannot settle.',
+    ];
+
+    /**
+     * @param list<\Pekral\TestRedundancy\Slow\SlowTest> $tests
+     * @param list<\Pekral\TestRedundancy\Slow\SlowFile> $files
+     */
+    public function __construct(
+        public array $tests,
+        public array $files,
+        public float $threshold,
+        public float $wallSeconds,
+        public float $testSeconds,
+        public int $testCases,
+        public int $testFiles,
+        public int $slowTests,
+        public int $failedTests,
+    ) {
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function openPoints(): array
+    {
+        $listedSlowTests = count(array_filter($this->tests, static fn (SlowTest $test): bool => $test->slow));
+        $unclassified = count(array_filter($this->tests, static fn (SlowTest $test): bool => $test->cause === Cause::Unclassified));
+
+        return array_values(array_filter([
+            $this->slowTests > $listedSlowTests
+                ? sprintf('%d slow tests are not listed. Run with --top=0 to list every test.', $this->slowTests - $listedSlowTests)
+                : null,
+            $unclassified > 0
+                ? sprintf('%d slow tests have no proven cause. Settle each with the step in its confirmWith.', $unclassified)
+                : null,
+            $this->failedTests > 0
+                ? sprintf('%d tests failed in the run, so their durations are unreliable. Fix them and run slow again.', $this->failedTests)
+                : null,
+            $this->slowTests > 0
+                ? 'The causes come from the test file. A hook, a trait or a helper in another file, such as tests/Pest.php '
+                    . 'or a base test case, is not read.'
+                : null,
+        ]));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return [
+            'files' => $this->files,
+            'openPoints' => $this->openPoints(),
+            'summary' => [
+                'failedTests' => $this->failedTests,
+                'slowTests' => $this->slowTests,
+                'testCases' => $this->testCases,
+                'testFiles' => $this->testFiles,
+                'testSeconds' => round($this->testSeconds, 3),
+                'threshold' => $this->threshold,
+                'wallSeconds' => round($this->wallSeconds, 3),
+            ],
+            'tests' => $this->tests,
+            'tool' => 'pekral/test-redundancy',
+            'workflow' => self::WORKFLOW,
+        ];
+    }
+
+}

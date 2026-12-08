@@ -47,6 +47,25 @@ final class PhpUnitFingerprints
 
     /**
      * @param array<\PhpParser\Node\Stmt> $statements
+     * @return array<string, \Pekral\TestRedundancy\Fingerprint\TestNodes>
+     */
+    public static function bodies(array $statements): array
+    {
+        $bodies = [];
+
+        foreach (new NodeFinder()->findInstanceOf($statements, Class_::class) as $class) {
+            $setUp = $class->getMethod('setUp')->stmts ?? [];
+
+            foreach (array_filter($class->getMethods(), self::isTest(...)) as $method) {
+                $bodies[$method->name->toString()] = new TestNodes($method->stmts ?? [], $setUp, $class->getTraitUses());
+            }
+        }
+
+        return $bodies;
+    }
+
+    /**
+     * @param array<\PhpParser\Node\Stmt> $statements
      */
     public static function declaresDataset(array $statements): bool
     {

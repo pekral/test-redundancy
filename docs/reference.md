@@ -590,6 +590,34 @@ test lacks.
   does not pass it on, such as `$user->email`, or whose first read is in a loop body keeps the tokens of the call
   without a path.
 
+## How `slow` proves a cause
+
+`slow` reads the test file with `nikic/php-parser` and never runs or includes it. For each slow test it reads the body of
+the test and the hook that runs before every test: `setUp()` of the PHPUnit class, or a top-level `beforeEach()` of the
+Pest file. A `beforeEach()` inside a `describe()` block, a trait, a base test case and `tests/Pest.php` are not read, so
+a cost that lives there stays `unclassified`. The causes are checked in this order, and the first one found is the
+`cause`:
+
+| Order | Cause | The tool finds | Where |
+| --- | --- | --- | --- |
+| 1 | `storage-reset` | the trait `DatabaseMigrations` in `uses()` or in the class; a string `migrate:fresh`, `migrate:refresh`, `migrate:reset` or `db:wipe` | body, hook, file |
+| 2 | `network` | `fsockopen()`, `pfsockopen()`, `stream_socket_client()`, `socket_connect()`, `curl_exec()`, `curl_multi_exec()`, `gethostbyname()`, `gethostbynamel()`, `gethostbyaddr()`, `dns_get_record()`, `checkdnsrr()`, `getmxrr()`; `file_get_contents()`, `fopen()`, `copy()`, `readfile()`, `file()` or `get_headers()` of a literal `http://`, `https://`, `ftp://` or `ftps://` URL | body, hook |
+| 3 | `real-wait` | `sleep()`, `usleep()`, `time_nanosleep()`, `time_sleep_until()` | body, hook |
+| 4 | `heavy-setup` | `new` of a class other than a resource class, `app()` or `resolve()` | hook |
+| 5 | `single-record-writes` | a call of `create`, `createOne`, `forceCreate`, `save`, `insert`, `insertGetId`, `persist`, `firstOrCreate` or `updateOrCreate` in a `for`, `foreach`, `while` or `do`, or in a closure passed to `each`, `times`, `map`, `array_map` or `array_walk` | body, hook |
+| 6 | `external-resource` | `new PDO`, `new Redis`, `new Memcached`, `new mysqli`, `new Process`; `proc_open()`, `popen()`, `shell_exec()`, `exec()`, `passthru()`, `system()`, `mkdir()`, `tempnam()`, `tmpfile()` | hook |
+| 7 | `redundant-test` | a candidate of the redundancy analysis whose action is not `keep`, from the same run | coverage |
+
+A hook runs for every test of the file, so `heavy-setup` and `external-resource` need one more proof from the run: the
+file has at least two test cases, and its fastest test takes at least half of the time of the slow test. Then every
+test of the file pays the cost, and the evidence names the time of the fastest test. A slow test with no proof stays
+`unclassified`.
+
+`redundant-test` uses the redundancy analysis of the same run, so `fix` follows its action. A test the analysis marks
+`delete` gets the fix `Delete the test`. A test it marks `merge-into-dataset`, `review-dataset-row` or `review` gets
+`Do not delete the test yet` and the steps of the analysis. A test marked `keep` asserts a rejection no other test
+asserts, and is never `redundant-test`.
+
 ## How it works
 
 1. One test run with `--coverage-php` and `--log-junit` records which test case — every dataset row separately —

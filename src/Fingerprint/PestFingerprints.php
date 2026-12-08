@@ -21,6 +21,7 @@ use PhpParser\NodeFinder;
 
 /**
  * @phpstan-type Test array{
+ *     body: list<\PhpParser\Node>,
  *     tokens: array<string, int>,
  *     dataset: string|null,
  *     datasets: list<string>,
@@ -66,6 +67,24 @@ final readonly class PestFingerprints
         $tests = self::tests($statements, $declarations);
 
         return new FileFingerprints(self::fingerprints($tests), self::sharedDatasets($tests), self::datasetParameters($tests));
+    }
+
+    /**
+     * @param array<\PhpParser\Node\Stmt> $statements
+     * @return array<string, \Pekral\TestRedundancy\Fingerprint\TestNodes>
+     */
+    public static function bodies(array $statements): array
+    {
+        $statements = self::withoutNamespaces($statements);
+        $setUp = PestHooks::calls($statements, 'beforeeach');
+        $uses = PestHooks::calls($statements, 'uses');
+        $bodies = [];
+
+        foreach (self::tests($statements) as $testKey => $test) {
+            $bodies[TestKey::withoutDatasetRow($testKey)] = new TestNodes($test['body'], $setUp, $uses);
+        }
+
+        return $bodies;
     }
 
     public static function isExpectedExceptionToken(string $token): bool
@@ -179,6 +198,7 @@ final readonly class PestFingerprints
 
         return array_map(
             static fn (array $tokens): array => [
+                'body' => $body,
                 'dataset' => $dataset,
                 'datasets' => $datasets,
                 'parameters' => $datasetParameters,

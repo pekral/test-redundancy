@@ -179,3 +179,33 @@ A skipped file stays in the report: it counts in `summary.testFiles` and `summar
 counted in `summary.skippedFiles`, and it has no candidate, no `coveredLines` and no `testsWithoutSourceLines`, because
 it did not run. The candidates of every other file are the same as when the file runs. `--across` and `map` run every
 file, because there a single test case is compared with the test cases of other files.
+
+## The slow report
+
+`slow` prints one JSON object, or the same data with `--format=text`. Its fields:
+
+| Field | Meaning |
+| --- | --- |
+| `tests` | The slowest tests, ordered by `seconds`, at most `--top` of them (`0` lists all). Each has the fields below. |
+| `files` | The slowest test files by the sum of the times of their tests: `file`, `seconds`, `testCases`, `slowTests` and `fastestSeconds`, the time of the fastest test of the file. |
+| `summary.wallSeconds` | The wall time of the run, including the overhead of the coverage driver. |
+| `summary.testSeconds` | The sum of the times of every test case. It is larger than `wallSeconds` when the groups run in parallel. |
+| `summary.threshold`, `summary.slowTests` | The threshold in seconds, and the number of tests at or above it, also those the list leaves out. |
+| `summary.testCases`, `summary.testFiles`, `summary.failedTests` | The test cases and files of the run, and the test cases that failed. |
+| `openPoints` | What the report cannot settle: slow tests it did not list, slow tests with no proven cause, failed tests, and the files it did not read. |
+| `workflow` | The rules an agent follows for the whole report. |
+
+Each entry of `tests`:
+
+| Field | Meaning |
+| --- | --- |
+| `test`, `file`, `seconds` | The test case, its file, and its time in seconds. |
+| `slow` | `true` when `seconds` is at least the threshold. A test below the threshold has no cause and no fix. |
+| `cause` | Exactly one of `storage-reset`, `network`, `real-wait`, `heavy-setup`, `single-record-writes`, `external-resource`, `redundant-test` or `unclassified`. When the tool finds more than one, `cause` is the first in this order and `alsoMatched` lists the others. |
+| `evidence` | The lines of the test file, or the covering tests, that prove the cause. Empty for `unclassified`. |
+| `fix` | The fix for the cause. It never changes an assertion. It deletes a test only for `redundant-test` with the action `delete`. `unclassified` proposes no fix. |
+| `confirmWith` | The step that confirms the cause, such as a profiler run of the test alone, or a run with the network cut. The tool never runs a profiler or cuts the network itself. |
+| `redundancy` | For `redundant-test`: the `action`, `coveredBy` and `steps` of the redundancy analysis. `null` otherwise. |
+
+An `unclassified` test is a result, not a failure: the tool names a cause only when it can prove one, and `confirmWith`
+says which step settles the rest.
