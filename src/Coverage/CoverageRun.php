@@ -42,7 +42,6 @@ final readonly class CoverageRun
 
     /**
      * @param list<string> $paths
-     * @param bool $withCoverage false runs the tests without the coverage driver: the result holds the durations, not the lines
      */
     public function run(array $paths, bool $withCoverage = true): CoverageResult
     {
