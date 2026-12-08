@@ -348,9 +348,9 @@ it('reads a concurrent group while the result of a finished group is processed (
             $deadline = microtime(true) + 2.0;
 
             while ($written < 1_048_576 && microtime(true) < $deadline) {
-                $bytes = (int) @fwrite(STDERR, str_repeat('x', 65_536));
-                $written += $bytes;
-                $bytes === 0 && usleep(1_000);
+                $writable = [STDERR];
+                $none = null;
+                $written += stream_select($none, $writable, $none, 0, 10_000) === 1 ? (int) fwrite(STDERR, str_repeat('x', 65_536)) : 0;
             }
 
             $written < 1_048_576 && touch($markers . '/second-group-stalled');
