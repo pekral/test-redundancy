@@ -44,8 +44,7 @@ final class SlowCommand extends Command
             throw new InvalidArgumentException('"--threshold" and "--top" must be numbers that are not negative.');
         }
 
-        $processes = $input->getOption('processes');
-        $testRedundancy = TestRedundancy::forProject($this->projectRoot, is_numeric($processes) ? (int) $processes : null);
+        $testRedundancy = TestRedundancy::forProject($this->projectRoot, ProcessesOption::of($input));
         /** @var list<string> $paths */
         $paths = $input->getArgument('paths');
         $testFiles = $testRedundancy->testFiles($paths, baseRef: null);
