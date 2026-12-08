@@ -62,7 +62,10 @@ function analyzeTokenTest(string $source, array $linesByTest, array $files = [])
     file_put_contents($project . '/tests/TokenTest.php', $source);
 
     foreach ($files as $path => $contents) {
-        is_dir(dirname($project . '/' . $path)) || mkdir(dirname($project . '/' . $path));
+        if (!is_dir(dirname($project . '/' . $path))) {
+            mkdir(dirname($project . '/' . $path));
+        }
+
         file_put_contents($project . '/' . $path, $contents);
     }
 
@@ -1199,6 +1202,35 @@ it('decides on a dataset row that omits an array key its covering row sets', fun
         ->and(valueAt($json, 'coveringDiffersBy'))->toBe($coveringDiffersBy)
         ->and(valueAt($json, 'action'))->toBe($action);
 })->with([
+    'dims absent while the whole row is bound to a parameter' => [
+        fn (): FileReport => analyzeTokenTest(
+            source: <<<'PHP'
+                <?php
+                use Repro\Validator;
+
+                it('rejects an answer with a missing or wrongly typed field', function (array $answer): void {
+                    expect(fn () => Validator::assertFields($answer))->toThrow(RuntimeException::class);
+                })->with([
+                    'dims absent' => [['notes' => 'ok']],
+                    'dims are text' => [['notes' => 'ok', 'dims' => 'x']],
+                ]);
+                PHP,
+            linesByTest: [
+                'it rejects an answer with a missing or wrongly typed field › dims absent' => ['src/Validator.php:11'],
+                'it rejects an answer with a missing or wrongly typed field › dims are text' => ['src/Validator.php:11'],
+            ],
+            files: [
+                'composer.json' => '{"autoload": {"psr-4": {"Repro\\\\": "src/"}}}',
+                'src/Validator.php' => "<?php\nnamespace Repro;\nfinal class Validator\n{\n}\n",
+            ],
+        ),
+        'it rejects an answer with a missing or wrongly typed field › dims absent',
+        [
+            'in:call:\\Repro\\Validator::assertFields#0/key:value:\'dims\'',
+            'in:call:\\Repro\\Validator::assertFields#0/value:\'dims\'/value:\'x\'',
+        ],
+        'keep',
+    ],
     'mail action without variants' => [
         fn (): FileReport => analyzeTokenTest(
             source: <<<'PHP'
@@ -1256,35 +1288,6 @@ it('decides on a dataset row that omits an array key its covering row sets', fun
         [
             'in:function:canDrainThroughRecurringQueue#0/function:pipeline#0/key:value:\'parallel\'',
             'in:function:canDrainThroughRecurringQueue#0/function:pipeline#0/value:\'parallel\'/value:1',
-        ],
-        'keep',
-    ],
-    'dims absent while the whole row is bound to a parameter' => [
-        fn (): FileReport => analyzeTokenTest(
-            source: <<<'PHP'
-                <?php
-                use Repro\Validator;
-
-                it('rejects an answer with a missing or wrongly typed field', function (array $answer): void {
-                    expect(fn () => Validator::assertFields($answer))->toThrow(RuntimeException::class);
-                })->with([
-                    'dims absent' => [['notes' => 'ok']],
-                    'dims are text' => [['notes' => 'ok', 'dims' => 'x']],
-                ]);
-                PHP,
-            linesByTest: [
-                'it rejects an answer with a missing or wrongly typed field › dims absent' => ['src/Validator.php:11'],
-                'it rejects an answer with a missing or wrongly typed field › dims are text' => ['src/Validator.php:11'],
-            ],
-            files: [
-                'composer.json' => '{"autoload": {"psr-4": {"Repro\\\\": "src/"}}}',
-                'src/Validator.php' => "<?php\nnamespace Repro;\nfinal class Validator\n{\n}\n",
-            ],
-        ),
-        'it rejects an answer with a missing or wrongly typed field › dims absent',
-        [
-            'in:call:\\Repro\\Validator::assertFields#0/key:value:\'dims\'',
-            'in:call:\\Repro\\Validator::assertFields#0/value:\'dims\'/value:\'x\'',
         ],
         'keep',
     ],

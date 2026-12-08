@@ -538,38 +538,41 @@ it('reads no call of a callable held in a class constant named like an assertion
     expect(new FingerprintCache($project)->assertsNothing('tests/ArrangeTest.php :: it arranges'))->toBeTrue();
 });
 
-it('reads a static call as an assertion unless its class is declared by the production code of the project', function (string $call, bool $assertsNothing): void {
-    $project = temporaryDirectory();
-    mkdir($project . '/tests');
-    mkdir($project . '/src');
-    mkdir($project . '/tests/support');
-    file_put_contents($project . '/composer.json', json_encode([
-        'autoload' => ['psr-4' => ['Repro\\' => 'src/']],
-        'autoload-dev' => ['psr-4' => ['Repro\\Tests\\' => 'tests/support/']],
-    ]));
-    file_put_contents($project . '/src/Validator.php', "<?php\nnamespace Repro;\nfinal class Validator\n{\n}\n");
-    file_put_contents($project . '/tests/support/Helper.php', "<?php\nnamespace Repro\\Tests;\nfinal class Helper\n{\n}\n");
-    $imports = "use Repro\\Validator;\nuse Repro\\Tests\\Helper;\nuse PHPUnit\\Framework\\Assert as Check;\n"
-        . "use Illuminate\\Support\\Facades\\Event;\nuse Illuminate\\Support\\Facades\\Queue;\nuse Illuminate\\Support\\Facades\\Http;\n";
-    file_put_contents($project . '/tests/QualifiedTest.php', "<?php\n{$imports}it('checks', function (): void {\n    {$call};\n});\n");
-
-    expect(new FingerprintCache($project)->assertsNothing('tests/QualifiedTest.php :: it checks'))->toBe($assertsNothing);
-})->with([
-    'self' => ['self::assertSame(1, load())', false],
-    'static' => ['static::assertSame(1, load())', false],
-    'parent' => ['parent::assertSame(1, load())', false],
-    'the Assert class' => ['Assert::assertSame(1, load())', false],
-    'the Assert class with its namespace' => ['\\PHPUnit\\Framework\\Assert::assertSame(1, load())', false],
-    'the Assert class under an alias' => ['Check::assertSame(1, load())', false],
-    'the TestCase class' => ['TestCase::assertSame(1, load())', false],
-    'an instance method' => ['$this->assertSame(1, load())', false],
-    'a facade event fake' => ['Event::assertDispatched(load())', false],
-    'a facade queue fake' => ['Queue::assertPushed(load())', false],
-    'a facade http fake' => ['Http::assertSent(load())', false],
+it(
+    'reads a static call as an assertion unless its class is declared by the production code of the project',
+    function (string $call, bool $assertsNothing): void {
+        $project = temporaryDirectory();
+        mkdir($project . '/tests');
+        mkdir($project . '/src');
+        mkdir($project . '/tests/support');
+        file_put_contents($project . '/composer.json', json_encode([
+            'autoload' => ['psr-4' => ['Repro\\' => 'src/']],
+            'autoload-dev' => ['psr-4' => ['Repro\\Tests\\' => 'tests/support/']],
+        ]));
+        file_put_contents($project . '/src/Validator.php', "<?php\nnamespace Repro;\nfinal class Validator\n{\n}\n");
+        file_put_contents($project . '/tests/support/Helper.php', "<?php\nnamespace Repro\\Tests;\nfinal class Helper\n{\n}\n");
+        $imports = "use Repro\\Validator;\nuse Repro\\Tests\\Helper;\nuse PHPUnit\\Framework\\Assert as Check;\n"
+            . "use Illuminate\\Support\\Facades\\Event;\nuse Illuminate\\Support\\Facades\\Queue;\nuse Illuminate\\Support\\Facades\\Http;\n";
+        file_put_contents($project . '/tests/QualifiedTest.php', "<?php\n{$imports}it('checks', function (): void {\n    {$call};\n});\n");
+    
+        expect(new FingerprintCache($project)->assertsNothing('tests/QualifiedTest.php :: it checks'))->toBe($assertsNothing);
+    },
+)->with([
     'a class declared only for development' => ['Helper::assertFields(load())', false],
-    'a class the test does not import' => ['Missing::assertFields(load())', false],
     'a class of the project' => ['Validator::assertFields(load())', true],
     'a class of the project with its namespace' => ['\\Repro\\Validator::assertFields(load())', true],
+    'a class the test does not import' => ['Missing::assertFields(load())', false],
+    'a facade event fake' => ['Event::assertDispatched(load())', false],
+    'a facade http fake' => ['Http::assertSent(load())', false],
+    'a facade queue fake' => ['Queue::assertPushed(load())', false],
+    'an instance method' => ['$this->assertSame(1, load())', false],
+    'parent' => ['parent::assertSame(1, load())', false],
+    'self' => ['self::assertSame(1, load())', false],
+    'static' => ['static::assertSame(1, load())', false],
+    'the Assert class' => ['Assert::assertSame(1, load())', false],
+    'the Assert class under an alias' => ['Check::assertSame(1, load())', false],
+    'the Assert class with its namespace' => ['\\PHPUnit\\Framework\\Assert::assertSame(1, load())', false],
+    'the TestCase class' => ['TestCase::assertSame(1, load())', false],
 ]);
 
 it('reads a test-level throws call with an exception argument as an assertion', function (string $test, bool $assertsNothing): void {

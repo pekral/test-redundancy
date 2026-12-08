@@ -62,13 +62,11 @@ final class ClassDeclarations
     {
         foreach (new NodeFinder()->findInstanceOf($statements, StaticCall::class) as $call) {
             $class = $call->class;
+            $resolved = $class instanceof Name ? self::resolvedName($class) : null;
+            $isAssertion = $call->name instanceof Identifier && TokenKind::isAssertionMethod($call->name->toString());
 
-            if ($class instanceof Name && $call->name instanceof Identifier && TokenKind::isAssertionMethod($call->name->toString())) {
-                $resolved = self::resolvedName($class);
-
-                if ($resolved !== null && $this->declaresProductionClass($resolved)) {
-                    $class->setAttribute(TokenKind::PROJECT_CLASS_ATTRIBUTE, $resolved);
-                }
+            if ($resolved !== null && $isAssertion && $this->declaresProductionClass($resolved)) {
+                $class->setAttribute(TokenKind::PROJECT_CLASS_ATTRIBUTE, $resolved);
             }
         }
     }
