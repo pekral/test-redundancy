@@ -41,6 +41,21 @@ it('writes no coverage report of phpunit.xml into the project in a run with cove
     'slow' => ['slow', ['paths' => ['tests'], '--threshold' => '0']],
 ]);
 
+it('reports the same analysis for a project with a coverage report in phpunit.xml (#255)', function (): void {
+    $withReport = command(coverageReportProject(), 'analyse');
+    $withoutReport = command(pestProject(), 'analyse');
+
+    $withReport->execute(['paths' => ['tests']]);
+    $withoutReport->execute(['paths' => ['tests']]);
+    $reportWith = decodedJson($withReport->getDisplay());
+    $reportWithout = decodedJson($withoutReport->getDisplay());
+
+    expect(valueAt($reportWith, 'summary.candidates'))->toBeGreaterThan(0)
+        ->and(valueAt($reportWith, 'summary.candidates'))->toBe(valueAt($reportWithout, 'summary.candidates'))
+        ->and(array_column((array) valueAt($reportWith, 'files.0.candidates'), 'action'))
+        ->toBe(array_column((array) valueAt($reportWithout, 'files.0.candidates'), 'action'));
+});
+
 it('prints a text report for people', function (): void {
     $tester = command(fixturePath('pest'), 'analyse');
 
