@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - Tests that swap two calls between argument positions are reported as `review` (#216).
+- Dataset rows that swap their values between two statements that call the same method are reported as `review`
+  instead of `delete` (#217).
 
 ### Changed
 

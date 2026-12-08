@@ -333,8 +333,9 @@ test lacks.
   order, differ in `differsBy`, and the candidate is `review`, not `delete`. Two tests that make the same calls in the
   same order under other variable names have the same tokens. A call without literal input, an assertion, and a
   statement that is not a call add nothing. `differsBy` lists an order token only when the covering test makes the
-  same two calls in the other order, so a test that makes another or an extra call keeps its action. The order tokens
-  of the covering test are never listed in `coveringDiffersBy`.
+  same two calls in the other order, or when the two tests have the same tokens apart from order tokens, such as two
+  dataset rows that swap their values between two statements that call the same method. A test that makes another or
+  an extra call keeps its action. The order tokens of the covering test are never listed in `coveringDiffersBy`.
 - **Call arguments.** A literal, constant or empty array passed straight to a call or a `new` expression carries the
   call and the argument position, e.g. `in:function:store#0/value:true` and `in:function:store#1/value:false` for
   `store(true, false)`, so the same literals at swapped positions are different tokens. A named argument carries its
