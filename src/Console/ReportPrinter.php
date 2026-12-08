@@ -105,6 +105,15 @@ final readonly class ReportPrinter
             $lines[] = '    confirm with: ' . $test->cause->confirmWith();
         }
 
+        if ($test->redundancy instanceof Candidate) {
+            $lines[] = sprintf(
+                '    redundancy: %s, covered by %s',
+                $test->redundancy->action()->value,
+                implode(', ', $test->redundancy->coveredBy),
+            );
+            $lines[] = '    redundancy recommendation: ' . $test->redundancyRecommendation();
+        }
+
         return OutputFormatter::escape(implode("\n", $lines));
     }
 

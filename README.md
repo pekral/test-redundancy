@@ -77,7 +77,8 @@ Without a path, `analyse` takes the test files the branch changes against `origi
 `slow` runs the whole suite once with per-test coverage, runs the files with failed tests again, and reads the time of every test from the JUnit log of the runner.
 It works for PHPUnit and Pest. A run of several test files splits into parallel groups, and a run of one test file is
 one process. The report lists the slowest tests and files, marks each test that takes at least the threshold, and gives
-each slow test one cause, the evidence for it, a fix and the step that confirms it.
+each slow test one cause, the evidence for it, a fix and the step that confirms it. A slow test that other tests cover
+also carries a separate `redundancy` entry: redundancy says nothing about the cause of the time.
 
 ```bash
 vendor/bin/test-redundancy slow --format=text
@@ -92,10 +93,10 @@ vendor/bin/test-redundancy slow tests/Feature --threshold=0.5 --top=50
 | `heavy-setup` | an object or a container call in `setUp()` or `beforeEach()`, and the fastest test of the file taking at least half of the time of the slow test |
 | `single-record-writes` | a record write (`create()`, `save()`, `insert()`) in a loop |
 | `external-resource` | a connection, a process or a folder created in `setUp()` or `beforeEach()`, and the same shared cost |
-| `redundant-test` | the redundancy analysis, from per-test coverage |
 | `unclassified` | nothing: the tool never guesses, and `confirmWith` names the step that settles it |
 
-No fix changes an assertion, and none deletes a test unless the cause is `redundant-test` and its action is `delete`.
+No fix changes an assertion. A test is never deleted unless the action of its `redundancy` entry is `delete`; any other
+action keeps the recommendation not to delete the test before a review.
 The tool reports and proposes; it never edits your tests. See [Finding slow tests](docs/usage.md#finding-slow-tests) and
 [The slow report](docs/report.md#the-slow-report).
 

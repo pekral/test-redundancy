@@ -174,7 +174,7 @@ it('classifies a dataset row by the test it belongs to', function (): void {
     expect($report->tests[0]->cause)->toBe(Cause::RealWait);
 });
 
-it('names a redundant test from the redundancy analysis and never proposes a deletion the analysis does not prove', function (): void {
+it('reports the redundancy of a slow test apart from its cause and never proposes a deletion the analysis does not prove', function (): void {
     $project = slowProject(['SampleTest.php' => "it('works', function (): void {\n    expect(1)->toBe(1);\n});\n"]);
     $candidates = [
         new Candidate('tests/SampleTest.php :: it adds nothing', ['it covers'], [], [], [], assertsNothing: false),
@@ -199,25 +199,38 @@ it('names a redundant test from the redundancy analysis and never proposes a del
     $keep = slowTestOf($report, 'it asserts a rejection');
     $review = slowTestOf($report, 'it is another input');
 
-    expect($deletable->cause)->toBe(Cause::RedundantTest)
-        ->and($deletable->evidence)->toBe(['covered by it covers'])
-        ->and($deletable->fix())->toStartWith('Delete the test: the redundancy analysis proves')
+    expect($deletable->cause)->toBe(Cause::Unclassified)
+        ->and($deletable->evidence)->toBe([])
+        ->and($deletable->fix())->toBe(Cause::Unclassified->fix())
         ->and($deletable->redundancy)->toBe($candidates[0])
+        ->and($deletable->redundancyRecommendation())->toStartWith('Delete the test: the redundancy analysis proves')
         ->and($keep->cause)->toBe(Cause::Unclassified)
         ->and($keep->redundancy)->toBeNull()
-        ->and($review->cause)->toBe(Cause::RedundantTest)
-        ->and($review->fix())->toBe('Do not delete the test yet: the redundancy analysis marks it "review". Follow the steps in "redundancy".');
+        ->and($keep->redundancyRecommendation())->toBeNull()
+        ->and($review->cause)->toBe(Cause::Unclassified)
+        ->and($review->redundancyRecommendation())->toBe(
+            'Do not delete the test yet: the redundancy analysis marks it "review". Follow the steps in "redundancy".',
+        )
+        ->and($report->openPoints())->toContain('3 slow tests have no proven cause. Settle each with the step in its confirmWith.');
 });
 
-it('keeps a cause found in the source above a redundant test in the order of the causes', function (): void {
+it('keeps the cause found in the source and reports the redundancy of the same test beside it', function (): void {
     $project = slowProject(['SampleTest.php' => "it('works', function (): void {\n    usleep(1000);\n});\n"]);
     $candidate = new Candidate('tests/SampleTest.php :: it works', ['it covers'], [], [], [], assertsNothing: false);
 
     $report = slowReport($project, ['tests/SampleTest.php :: it works' => 2.0], reports: [new FileReport('tests/SampleTest.php', 2, 2, [$candidate], [])]);
 
     expect($report->tests[0]->cause)->toBe(Cause::RealWait)
-        ->and($report->tests[0]->alsoMatched)->toBe([Cause::RedundantTest])
-        ->and($report->tests[0]->redundancy)->toBeNull();
+        ->and($report->tests[0]->evidence)->not->toBe([])
+        ->and($report->tests[0]->fix())->toBe(Cause::RealWait->fix())
+        ->and($report->tests[0]->alsoMatched)->toBe([])
+        ->and($report->tests[0]->redundancy)->toBe($candidate)
+        ->and($report->tests[0]->jsonSerialize()['redundancy'])->toBe([
+            'action' => 'delete',
+            'coveredBy' => ['it covers'],
+            'recommendation' => $report->tests[0]->redundancyRecommendation(),
+            'steps' => $candidate->steps(),
+        ]);
 });
 
 it('lists a test below the threshold without a cause, a fix and an open point', function (): void {

@@ -201,11 +201,11 @@ Each entry of `tests`:
 | --- | --- |
 | `test`, `file`, `seconds` | The test case, its file, and its time in seconds. |
 | `slow` | `true` when `seconds` is at least the threshold. A test below the threshold has no cause and no fix. |
-| `cause` | Exactly one of `storage-reset`, `network`, `real-wait`, `heavy-setup`, `single-record-writes`, `external-resource`, `redundant-test` or `unclassified`. When the tool finds more than one, `cause` is the first in this order and `alsoMatched` lists the others. |
-| `evidence` | The lines of the test file, or the covering tests, that prove the cause. Empty for `unclassified`. |
-| `fix` | The fix for the cause. It never changes an assertion. It deletes a test only for `redundant-test` with the action `delete`. `unclassified` proposes no fix. |
+| `cause` | Exactly one of `storage-reset`, `network`, `real-wait`, `heavy-setup`, `single-record-writes`, `external-resource`, or `unclassified`. Redundancy is never a cause. When the tool finds more than one, `cause` is the first in this order and `alsoMatched` lists the others. |
+| `evidence` | The lines of the test file that prove the cause. Empty for `unclassified`. |
+| `fix` | The fix for the cause. It never changes an assertion and never deletes a test. `unclassified` proposes no fix. |
 | `confirmWith` | The step that confirms the cause, such as a profiler run of the test alone, or a run with the network cut. The tool never runs a profiler or cuts the network itself. |
-| `redundancy` | For `redundant-test`: the `action`, `coveredBy` and `steps` of the redundancy analysis. `null` otherwise. |
+| `redundancy` | For a slow test that other tests cover, whatever its cause: the `action`, `coveredBy` and `steps` of the redundancy analysis, and a `recommendation`. The recommendation is `Delete the test` only for the action `delete`, and `Do not delete the test yet` for every other action, so review the test first. `null` for a test the analysis does not report. |
 
 An `unclassified` test is a result, not a failure: the tool names a cause only when it can prove one, and `confirmWith`
 says which step settles the rest.

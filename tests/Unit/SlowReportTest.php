@@ -21,12 +21,11 @@ it('ends the fix of a cause that changes the code of the test with the promise t
         ->and($cause->fix())->not->toContain('Delete');
 })->with(array_filter(
     Cause::cases(),
-    static fn (Cause $cause): bool => $cause !== Cause::RedundantTest && $cause !== Cause::Unclassified,
+    static fn (Cause $cause): bool => $cause !== Cause::Unclassified,
 ));
 
-it('proposes a deletion only in the fix of a redundant test whose action is delete', function (): void {
-    expect(array_values(array_filter(Cause::cases(), static fn (Cause $cause): bool => str_contains($cause->fix(), 'Delete'))))
-        ->toBe([Cause::RedundantTest]);
+it('proposes a deletion in no fix of a cause', function (): void {
+    expect(array_filter(Cause::cases(), static fn (Cause $cause): bool => str_contains($cause->fix(), 'Delete')))->toBe([]);
 });
 
 it('reports the failed tests as an open point and the summary of the run', function (): void {

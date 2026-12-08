@@ -13,7 +13,6 @@ enum Cause: string
     case HeavySetup = 'heavy-setup';
     case SingleRecordWrites = 'single-record-writes';
     case ExternalResource = 'external-resource';
-    case RedundantTest = 'redundant-test';
     case Unclassified = 'unclassified';
 
     public function fix(): string
@@ -34,8 +33,6 @@ enum Cause: string
                 . 'for each pass of the loop, with the same stored data. Do not change an assertion.',
             self::ExternalResource => 'Create the resource once per run, in setUpBeforeClass(), beforeAll() or the test bootstrap, '
                 . 'and reset only its content between tests. Do not change an assertion.',
-            self::RedundantTest => 'Follow the steps of the redundancy analysis in "redundancy". '
-                . 'Delete the test only when its action is "delete".',
             self::Unclassified => 'No fix is proposed: the tool cannot prove the cause. Settle it with the step in "confirmWith".',
         };
     }
@@ -55,7 +52,6 @@ enum Cause: string
                 . 'The writes must hold most of the time.',
             self::ExternalResource => 'Time the creation of the resource in the hook alone. '
                 . 'It must hold the time that every test of the file shares.',
-            self::RedundantTest => 'Run vendor/bin/test-redundancy verify after the change. Every covered line must stay covered.',
             self::Unclassified => 'Run the test alone under a profiler (Xdebug profiler or SPX), '
                 . 'time the hook apart from the body, and read the slowest call.',
         };
