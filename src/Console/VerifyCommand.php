@@ -29,8 +29,7 @@ final class VerifyCommand extends Command
 
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $processes = $input->getOption('processes');
-        $verification = TestRedundancy::forProject($this->projectRoot, is_numeric($processes) ? (int) $processes : null)->verify();
+        $verification = TestRedundancy::forProject($this->projectRoot, ProcessesOption::of($input))->verify();
 
         $output->writeln(Json::encode($verification, pretty: $input->getOption('pretty') === true), OutputInterface::OUTPUT_RAW);
 

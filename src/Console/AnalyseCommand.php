@@ -42,7 +42,7 @@ final class AnalyseCommand extends Command
     {
         $startedAt = hrtime(as_number: true);
         $io = new SymfonyStyle($input, $output);
-        $testRedundancy = TestRedundancy::forProject($this->projectRoot, $this->processesOption($input));
+        $testRedundancy = TestRedundancy::forProject($this->projectRoot, ProcessesOption::of($input));
         /** @var list<string> $paths */
         $paths = $input->getArgument('paths');
         $base = $input->getOption('base');
@@ -72,13 +72,6 @@ final class AnalyseCommand extends Command
         return array_filter($reports, static fn (FileReport $report): bool => $report->failedTests !== []) === []
             ? self::SUCCESS
             : self::FAILURE;
-    }
-
-    private function processesOption(InputInterface $input): ?int
-    {
-        $processes = $input->getOption('processes');
-
-        return is_numeric($processes) ? (int) $processes : null;
     }
 
     private function staleMap(TestRedundancy $testRedundancy, CoverageMap $map, SymfonyStyle $io): ?StaleMap
