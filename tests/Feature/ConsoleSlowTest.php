@@ -309,6 +309,15 @@ it('runs nothing and reads the durations of an empty run when no test file is fo
         ->and(valueAt($report, 'summary.durationsFrom'))->toBe('plain');
 });
 
+it('runs a project with a coverage report in phpunit.xml without the coverage driver (#237)', function (): void {
+    $tester = command(coverageReportProject(), 'slow');
+
+    $tester->execute(['paths' => ['tests'], '--threshold' => '0', '--durations' => 'plain']);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and(valueAt(decodedJson($tester->getDisplay()), 'summary.durationsFrom'))->toBe('plain');
+});
+
 it('rejects a --durations value that names no run (#237)', function (): void {
     $tester = command(fixturePath('pest'), 'slow');
 

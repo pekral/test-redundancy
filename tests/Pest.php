@@ -164,6 +164,19 @@ function failingTestProject(): string
     return $project;
 }
 
+function coverageReportProject(): string
+{
+    $project = pestProject();
+    $configuration = (string) file_get_contents($project . '/phpunit.xml');
+    file_put_contents($project . '/phpunit.xml', str_replace(
+        '</phpunit>',
+        '<coverage><report><clover outputFile="clover-from-xml.xml"/></report></coverage></phpunit>',
+        $configuration,
+    ));
+
+    return $project;
+}
+
 /**
  * @param list<\Pekral\TestRedundancy\Analysis\FileReport> $reports
  * @return array<string, string>

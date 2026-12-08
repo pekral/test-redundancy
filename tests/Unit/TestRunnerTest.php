@@ -80,10 +80,11 @@ it('builds a command without the coverage driver and without a coverage file', f
     expect(fromRunner($command))->toBe([
         'vendor/bin/pest',
         'tests',
+        '--no-coverage',
         '--log-junit=junit.xml',
         '--cache-directory=' . $runner->cacheDirectory(),
     ])
-        ->and(array_filter($command, static fn (string $argument): bool => preg_match('/pcov|xdebug|coverage/', $argument) === 1))->toBe([]);
+        ->and(array_filter($command, static fn (string $argument): bool => preg_match('/pcov|xdebug|--coverage/', $argument) === 1))->toBe([]);
 
     removeDirectory($directory);
 });
