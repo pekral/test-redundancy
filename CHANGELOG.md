@@ -23,7 +23,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   there to the other functions of that file, and names the cost it proves there, such as a process that the function
   starts. A function it cannot read stays `unclassified`, its `evidence` names the call and `openPoints` says so.
   `--top` limits the list, JSON is the default
-  and `--format=text` is for people. README *Slow tests* lists the causes (#232, #244, #238, #242, #241).
+  and `--format=text` is for people. By default the times come from the run with per-test coverage, so they include the
+  overhead of the coverage driver. `--durations=plain` takes the times, the wall time and the failed tests from a run
+  without the coverage driver and keeps the `redundancy` entries, which come from a second run with per-test coverage.
+  `summary.durationsFrom` in the JSON and `Durations from` in the text report name the run the times come from.
+  README *Slow tests* lists the causes (#232, #244, #238, #242, #241, #237).
 
 ### Fixed
 

@@ -28,7 +28,6 @@ final readonly class SlowReport implements JsonSerializable
         . 'and its recommendation says what to do about it.',
         'Never change an assertion. Never delete a test unless the action in redundancy is "delete".',
         'After a fix, run vendor/bin/test-redundancy verify and the suite: the same test count, the same result and a lower wall time.',
-        'Every duration includes the overhead of the coverage driver. Compare tests with each other.',
         'openPoints lists what this report cannot settle.',
     ];
 
@@ -48,6 +47,7 @@ final readonly class SlowReport implements JsonSerializable
         public int $failedTests,
         public int $passedOnRetry,
         public int $processes = 0,
+        public DurationSource $durationsFrom = DurationSource::Coverage,
     ) {
     }
 
@@ -92,6 +92,7 @@ final readonly class SlowReport implements JsonSerializable
             'files' => $this->files,
             'openPoints' => $this->openPoints(),
             'summary' => [
+                'durationsFrom' => $this->durationsFrom->value,
                 'failedTests' => $this->failedTests,
                 'processes' => $this->processes > 0 ? $this->processes : null,
                 'slowTests' => $this->slowTests,
@@ -103,7 +104,7 @@ final readonly class SlowReport implements JsonSerializable
             ],
             'tests' => $this->tests,
             'tool' => 'pekral/test-redundancy',
-            'workflow' => self::WORKFLOW,
+            'workflow' => [...self::WORKFLOW, $this->durationsFrom->workflowNote()],
         ];
     }
 

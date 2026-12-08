@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace Pekral\TestRedundancy\Console;
 
 use InvalidArgumentException;
+use Pekral\TestRedundancy\Slow\DurationSource;
 use Pekral\TestRedundancy\TestRedundancy;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -29,6 +30,12 @@ final class SlowCommand extends Command
             ->addArgument('paths', InputArgument::IS_ARRAY, 'Test files or directories to run', ['tests'])
             ->addOption('threshold', mode: InputOption::VALUE_REQUIRED, description: 'Seconds from which a test is slow', default: '1')
             ->addOption('top', mode: InputOption::VALUE_REQUIRED, description: 'Tests and files to list; 0 lists all', default: '20')
+            ->addOption(
+                'durations',
+                mode: InputOption::VALUE_REQUIRED,
+                description: 'Run that times the tests: coverage, or plain (no coverage driver, a second run for redundancy)',
+                default: 'coverage',
+            )
             ->addOption('format', mode: InputOption::VALUE_REQUIRED, description: 'Output: json (for AI agents) or text', default: 'json')
             ->addOption('processes', mode: InputOption::VALUE_REQUIRED, description: 'Parallel processes; overrides "processes"')
             ->addOption('pretty', mode: InputOption::VALUE_NONE, description: 'Indent the JSON');
@@ -44,6 +51,13 @@ final class SlowCommand extends Command
             throw new InvalidArgumentException('"--threshold" and "--top" must be numbers that are not negative.');
         }
 
+        $source = $input->getOption('durations');
+        $durations = is_string($source) ? DurationSource::tryFrom($source) : null;
+
+        if (!$durations instanceof DurationSource) {
+            throw new InvalidArgumentException('"--durations" must be "coverage" or "plain".');
+        }
+
         $testRedundancy = TestRedundancy::forProject($this->projectRoot, ProcessesOption::of($input));
         /** @var list<string> $paths */
         $paths = $input->getArgument('paths');
@@ -53,7 +67,7 @@ final class SlowCommand extends Command
             $io->getErrorStyle()->note('No test file to run.');
         }
 
-        $report = $testRedundancy->slow($testFiles, (float) $threshold, (int) $top);
+        $report = $testRedundancy->slow($testFiles, (float) $threshold, (int) $top, $durations);
         $printer = new ReportPrinter($io);
 
         $input->getOption('format') === 'text'

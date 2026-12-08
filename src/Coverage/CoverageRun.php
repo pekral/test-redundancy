@@ -42,10 +42,11 @@ final readonly class CoverageRun
 
     /**
      * @param list<string> $paths
+     * @param bool $withCoverage false runs the tests without the coverage driver: the result holds the durations, not the lines
      */
-    public function run(array $paths): CoverageResult
+    public function run(array $paths, bool $withCoverage = true): CoverageResult
     {
-        $result = $this->runGroups($this->groups($paths), tolerateFailedTests: true);
+        $result = $this->runGroups($this->groups($paths), tolerateFailedTests: true, withCoverage: $withCoverage);
         $failedFiles = $this->filesOf($result->failedTests);
 
         if ($failedFiles === []) {
@@ -53,7 +54,10 @@ final readonly class CoverageRun
         }
 
         try {
-            return $result->withRetry($this->runGroups($this->groups($failedFiles), tolerateFailedTests: true), $failedFiles);
+            return $result->withRetry(
+                $this->runGroups($this->groups($failedFiles), tolerateFailedTests: true, withCoverage: $withCoverage),
+                $failedFiles,
+            );
         } catch (ProcessFailedException) {
             return $result;
         }
@@ -129,27 +133,31 @@ final readonly class CoverageRun
     /**
      * @param list<array{0: list<string>, 1: array<string, string>}> $groups
      */
-    private function runGroups(array $groups, bool $tolerateFailedTests): CoverageResult
+    private function runGroups(array $groups, bool $tolerateFailedTests, bool $withCoverage = true): CoverageResult
     {
         $runs = [];
 
         try {
             foreach ($groups as [$paths, $environment]) {
-                $runs[] = $this->start($paths, $environment);
+                $runs[] = $this->start($paths, $environment, $withCoverage);
             }
 
             return $this->collect($runs, $tolerateFailedTests);
         } finally {
             foreach ($runs as [$process, $coverageFile, $junitFile]) {
                 $process->stop();
-                unlink($coverageFile);
+
+                if ($coverageFile !== null) {
+                    unlink($coverageFile);
+                }
+
                 unlink($junitFile);
             }
         }
     }
 
     /**
-     * @param list<array{0: \Symfony\Component\Process\Process, 1: string, 2: string, 3: list<string>}> $runs
+     * @param list<array{0: \Symfony\Component\Process\Process, 1: string|null, 2: string, 3: list<string>}> $runs
      */
     private function collect(array $runs, bool $tolerateFailedTests): CoverageResult
     {
@@ -171,11 +179,13 @@ final readonly class CoverageRun
             );
             $groupFailedTests = $reader->failedTests($junit);
 
-            if ($exitCode !== 0 && !($tolerateFailedTests && $groupFailedTests !== [] && filesize($coverageFile) > 0)) {
+            $hasResult = $coverageFile === null || filesize($coverageFile) > 0;
+
+            if ($exitCode !== 0 && !($tolerateFailedTests && $groupFailedTests !== [] && $hasResult)) {
                 throw new ProcessFailedException($process);
             }
 
-            $linesByTest = [...$linesByTest, ...$reader->linesByTest($coverageFile, $junit)];
+            $linesByTest = $coverageFile === null ? $linesByTest : [...$linesByTest, ...$reader->linesByTest($coverageFile, $junit)];
             $failedTests = [...$failedTests, ...$groupFailedTests];
             $secondsByTest = [...$secondsByTest, ...$reader->secondsByTest($junit)];
             $secondsByFile = [...$secondsByFile, ...$junit->secondsByFile()];
@@ -187,7 +197,7 @@ final readonly class CoverageRun
     }
 
     /**
-     * @param list<array{0: \Symfony\Component\Process\Process, 1: string, 2: string, 3: list<string>}> $runs
+     * @param list<array{0: \Symfony\Component\Process\Process, 1: string|null, 2: string, 3: list<string>}> $runs
      */
     private function drainWhileRunning(array $runs): void
     {
@@ -208,11 +218,11 @@ final readonly class CoverageRun
     /**
      * @param list<string> $paths
      * @param array<string, string> $environment
-     * @return array{0: \Symfony\Component\Process\Process, 1: string, 2: string, 3: list<string>}
+     * @return array{0: \Symfony\Component\Process\Process, 1: string|null, 2: string, 3: list<string>}
      */
-    private function start(array $paths, array $environment): array
+    private function start(array $paths, array $environment, bool $withCoverage): array
     {
-        $coverageFile = (string) tempnam(sys_get_temp_dir(), 'test-redundancy-coverage-');
+        $coverageFile = $withCoverage ? (string) tempnam(sys_get_temp_dir(), 'test-redundancy-coverage-') : null;
         $junitFile = (string) tempnam(sys_get_temp_dir(), 'test-redundancy-junit-');
         $process = new Process(
             $this->runner->command(
@@ -221,7 +231,7 @@ final readonly class CoverageRun
                 junitFile: $junitFile,
             ),
             $this->configuration->projectRoot,
-            [...self::INHERITED_PARALLEL_ENVIRONMENT, ...CoverageDriver::environment(), ...$environment],
+            [...self::INHERITED_PARALLEL_ENVIRONMENT, ...($withCoverage ? CoverageDriver::environment() : []), ...$environment],
             timeout: self::TIMEOUT_SECONDS,
         );
         $process->start();

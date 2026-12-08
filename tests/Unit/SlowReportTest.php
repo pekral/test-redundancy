@@ -5,6 +5,7 @@ declare(strict_types = 1);
 use Pekral\TestRedundancy\Console\Json;
 use Pekral\TestRedundancy\Slow\Cause;
 use Pekral\TestRedundancy\Slow\Contention;
+use Pekral\TestRedundancy\Slow\DurationSource;
 use Pekral\TestRedundancy\Slow\SlowFile;
 use Pekral\TestRedundancy\Slow\SlowReport;
 use Pekral\TestRedundancy\Slow\SlowTest;
@@ -47,6 +48,7 @@ it('reports the failed tests as an open point and the summary of the run', funct
 
     expect($report->openPoints())->toContain('2 tests failed in the run, so their durations are unreliable. Fix them and run slow again.')
         ->and(valueAt($json, 'summary'))->toEqual([
+            'durationsFrom' => 'coverage',
             'failedTests' => 2,
             'processes' => null,
             'slowTests' => 1,
@@ -107,3 +109,24 @@ it('proposes no fix of the test body for contention and no cause of its own', fu
         ->and(Contention::Alone->confirmWith())->toBeNull()
         ->and(Contention::Unproven->confirmWith())->toBeNull();
 });
+
+it('says in the workflow which run the durations come from', function (DurationSource $source, string $sentence, string $other): void {
+    $report = new SlowReport([], [], 1.0, 4.5, 0.0, 0, 0, 0, 0, 0, durationsFrom: $source);
+
+    $json = decodedJson(Json::encode($report, pretty: false));
+    $workflow = implode(' ', array_filter((array) valueAt($json, 'workflow'), is_string(...)));
+
+    expect(valueAt($json, 'summary.durationsFrom'))->toBe($source->value)
+        ->and($workflow)->toContain($sentence)
+        ->and(str_contains($workflow, $other))->toBeFalse();
+})->with([
+    'a run with coverage' => [DurationSource::Coverage, 'Every duration includes the overhead of the coverage driver.', 'without the coverage driver'],
+    'a run without coverage' => [DurationSource::Plain, 'Every duration comes from a run without the coverage driver.', 'includes the overhead'],
+]);
+
+it('describes the run the durations come from', function (DurationSource $source, string $description): void {
+    expect($source->description())->toBe($description);
+})->with([
+    'a run with coverage' => [DurationSource::Coverage, 'a run with the coverage driver, so every duration includes its overhead'],
+    'a run without coverage' => [DurationSource::Plain, 'a run without the coverage driver'],
+]);

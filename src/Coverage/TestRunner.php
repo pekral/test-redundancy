@@ -51,16 +51,16 @@ final readonly class TestRunner
      * @param list<string> $paths
      * @return list<string>
      */
-    public function command(array $paths, string $coverageFile, string $junitFile): array
+    public function command(array $paths, ?string $coverageFile, string $junitFile): array
     {
         return [
             PHP_BINARY,
             '-d', 'memory_limit=-1',
-            ...CoverageDriver::iniArguments($this->projectRoot, $this->sourcePaths),
+            ...($coverageFile === null ? [] : CoverageDriver::iniArguments($this->projectRoot, $this->sourcePaths)),
             $this->binary,
             ...$paths,
             ...$this->configurationArguments(),
-            '--coverage-php=' . $coverageFile,
+            ...($coverageFile === null ? [] : ['--coverage-php=' . $coverageFile]),
             '--log-junit=' . $junitFile,
             '--cache-directory=' . $this->cacheDirectory(),
         ];

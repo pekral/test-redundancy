@@ -86,9 +86,15 @@ proposes no fix of its body, because the run has no time of the test alone. The 
 process than the even share of the run carries `holdsWallTime`, and the report proposes splitting it. Both markers are in
 the JSON and in the text report.
 
+By default every time includes the overhead of the coverage driver. `--durations=plain` takes the times and the wall time
+from a run without the coverage driver, so the report ranks the tests by the times of a normal run. The `redundancy`
+entries then come from a second run with per-test coverage. `summary.durationsFrom` in the JSON and `Durations from` in the
+text report name the run the times come from.
+
 ```bash
 vendor/bin/test-redundancy slow --format=text
 vendor/bin/test-redundancy slow tests/Feature --threshold=0.5 --top=50
+vendor/bin/test-redundancy slow --durations=plain
 ```
 
 | Cause | The tool proves it from |

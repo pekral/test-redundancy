@@ -38,6 +38,7 @@ vendor/bin/test-redundancy verify
 | `--base=<ref>` | `analyse` | Git ref for the changed test files when no path is given; default `origin/HEAD`. |
 | `--threshold=<seconds>` | `slow` | The seconds from which a test is slow; default `1`. |
 | `--top=<n>` | `slow` | How many of the slowest tests and files to list; default `20`, `0` lists every test and file. |
+| `--durations=coverage\|plain` | `slow` | The run that times the tests: `coverage` (default, one run with per-test coverage) or `plain` (a run without the coverage driver, then a run with coverage for `redundancy`). |
 | `--across` | `analyse` | Compares with every test in the coverage map — see [Comparing across files](#comparing-across-files). |
 
 `vendor/bin/test-redundancy analyse --help` lists every option.
@@ -132,12 +133,18 @@ vendor/bin/test-redundancy slow --format=text --threshold=0.5 --top=50
 
 # One test file: a run in one process
 vendor/bin/test-redundancy slow tests/Feature/CheckoutTest.php
+
+# Times and wall time of a run without the coverage driver
+vendor/bin/test-redundancy slow --durations=plain
 ```
 
 `slow` runs the given paths (default `tests`) once, in the same parallel groups as `analyse`, and runs the files with failed tests again. It reads the time of every
-test case from the JUnit log of each group. The run uses the same per-test coverage as `analyse`, so every time includes
-the overhead of the coverage driver: compare tests with each other, and measure the gain of a fix by the wall time of
-your suite without coverage. A run of several test files splits into parallel groups; a run of one test file is one
+test case from the JUnit log of each group. By default the run uses the same per-test coverage as `analyse`, so every
+time includes the overhead of the coverage driver: compare tests with each other. With `--durations=plain` the tool
+first runs the suite without the coverage driver and takes the times, the wall time and the failed tests from that run,
+so the report ranks the tests by the times of a normal run. It then runs the suite a second time with per-test coverage
+for the `redundancy` entries, and the times of that run are not in the report. The report says in `summary.durationsFrom`
+and in the line `Durations from` of the text report which run the times come from. A run of several test files splits into parallel groups; a run of one test file is one
 process. Both work for PHPUnit and Pest. The report records the wall time of the run, the sum of the times of the test
 cases, and the time of every test case (`--top=0`). It also marks which slow tests ran beside another process and which
 file holds the wall time, see [How `slow` marks contention and the wall time](reference.md#how-slow-marks-contention-and-the-wall-time).
