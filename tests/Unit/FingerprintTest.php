@@ -8,6 +8,15 @@ use Pekral\TestRedundancy\Fingerprint\NonLiteralArguments;
 use Pekral\TestRedundancy\Fingerprint\PestFingerprints;
 use Pekral\TestRedundancy\Fingerprint\SharedDataset;
 use Pekral\TestRedundancy\Fingerprint\TokenCollector;
+use PhpParser\Node;
+use PhpParser\Node\Expr\Eval_;
+use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
+use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
 
 /**
@@ -1878,3 +1887,41 @@ it('names a PHPUnit data provider row without a string key by the counter PHPUni
         ['testRows'],
     ],
 ]);
+
+const DATASET_RESOLVERS = [
+    'DatasetBody', 'DatasetCombination', 'DatasetRows', 'FileDatasets', 'LocalValues', 'NamedDatasets', 'PestFingerprints', 'PestRowName',
+];
+
+/**
+ * @param \Closure(\PhpParser\Node): bool $matches
+ * @return list<int>
+ */
+function matchingLinesOf(string $class, Closure $matches): array
+{
+    $statements = new ParserFactory()->createForHostVersion()->parse(
+        (string) file_get_contents(dirname(__DIR__, 2) . '/src/Fingerprint/' . $class . '.php'),
+    ) ?? [];
+
+    return array_map(static fn (Node $node): int => $node->getStartLine(), new NodeFinder()->find($statements, $matches));
+}
+
+function callsFunction(Node $node, string ...$functions): bool
+{
+    return $node instanceof FuncCall && $node->name instanceof Name && in_array($node->name->toLowerString(), $functions, strict: true);
+}
+
+it('resolves dataset rows without evaluating, loading or reflecting a name of the analysed source (#184)', function (string $class): void {
+    expect(matchingLinesOf($class, static fn (Node $node): bool => $node instanceof Eval_
+        || $node instanceof Include_
+        || callsFunction($node, 'call_user_func', 'iterator_to_array', 'constant', 'defined', 'class_exists', 'enum_exists', 'function_exists')
+        || ($node instanceof StaticCall && $node->name instanceof Identifier && in_array($node->name->toLowerString(), ['from', 'tryfrom'], strict: true))
+        || (($node instanceof New_ || $node instanceof StaticCall) && $node->class instanceof Name
+            && str_starts_with($node->class->getLast(), 'Reflection'))))->toBe([]);
+})->with([...DATASET_RESOLVERS, 'ClassDeclarations', 'ContractFingerprints']);
+
+it('opens no file but the parsed test file while it resolves dataset rows (#184)', function (string $class): void {
+    expect(matchingLinesOf($class, static fn (Node $node): bool => $node instanceof Include_
+        || callsFunction($node, 'file_get_contents', 'fopen', 'file', 'readfile', 'parse_ini_file', 'simplexml_load_file', 'glob', 'scandir', 'opendir')
+        || ($node instanceof New_ && $node->class instanceof Name && in_array($node->class->getLast(), ['SplFileObject', 'Finder'], strict: true))))
+        ->toBe([]);
+})->with(DATASET_RESOLVERS);

@@ -6747,7 +6747,7 @@ it('names why a row of a dataset the analysis cannot resolve has no differsBy (#
     'enum value with a control character' => [
         "enum Type: string\n{\n    case One = \"one\\n\";\n}\ndataset('types', [Type::One->value => [1]]);",
         '\'types\'',
-        'one',
+        "one\n",
     ],
     'functions that return each other' => [
         "function numbers(): array\n{\n    return others();\n}\nfunction others(): array\n{\n    return numbers();\n}",
