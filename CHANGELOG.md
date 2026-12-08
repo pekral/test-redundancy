@@ -54,6 +54,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `symfony/process` requires `^6.4.33`, `~7.3.11`, `^7.4.5` or `^8.1.10`, the versions with the fix of
+  [GHSA-r39x-jcww-82v6](https://github.com/advisories/GHSA-r39x-jcww-82v6) (incorrect argument escaping under MSYS2/Git
+  Bash on Windows). `symfony/process` 7.0 to 7.2 no longer install: they get no fix.
 - `Pekral\TestRedundancy\Fingerprint\OrderTokens::withoutImplied()` takes a third required parameter,
   `array $coveringDifference`, the difference of the covering test (#217). Code that calls it directly passes that list
   as the third argument; the CLI and its JSON report do not change.
