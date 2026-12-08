@@ -29,6 +29,7 @@ final readonly class SlowTest implements JsonSerializable
         public ?Cause $cause = null,
         public array $evidence = [],
         public array $alsoMatched = [],
+        public ?string $causeOrder = null,
         public ?Candidate $redundancy = null,
     ) {
     }
@@ -61,6 +62,7 @@ final readonly class SlowTest implements JsonSerializable
      * @return array{
      *     alsoMatched: list<string>,
      *     cause: string|null,
+     *     causeOrder: string|null,
      *     confirmWith: string|null,
      *     evidence: list<string>,
      *     file: string,
@@ -76,6 +78,7 @@ final readonly class SlowTest implements JsonSerializable
         return [
             'alsoMatched' => array_map(static fn (Cause $cause): string => $cause->value, $this->alsoMatched),
             'cause' => $this->cause?->value,
+            'causeOrder' => $this->causeOrder,
             'confirmWith' => $this->cause?->confirmWith(),
             'evidence' => $this->evidence,
             'file' => $this->file(),

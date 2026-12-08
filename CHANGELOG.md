@@ -13,8 +13,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   assertions and the step that confirms it: `storage-reset`, `network`, `real-wait`, `heavy-setup`,
   `single-record-writes`, `external-resource` or `unclassified`. A slow test that other tests cover also carries a
   separate `redundancy` entry with the action, the covering tests, the steps and a recommendation, because redundancy is
-  not a cause of the time. `--top` limits the list, JSON is the default and `--format=text` is for people. README
-  *Slow tests* lists the causes (#232, #244).
+  not a cause of the time. When several causes match one test, the cause is the one the run proves costlier (the part of
+  the test body against the hook that every test pays), otherwise the first in the fixed order, and `causeOrder` says
+  which. `alsoMatched` lists the other causes in JSON and in the text report. `--top` limits the list, JSON is the default
+  and `--format=text` is for people. README *Slow tests* lists the causes (#232, #244, #238).
 
 ### Fixed
 

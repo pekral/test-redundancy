@@ -14,6 +14,15 @@ final readonly class SlowAnalysis
 
     private const float SHARED_COST_RATIO = 0.5;
 
+    private const string RANKED_ORDER = 'The run shows that the part of this test that the other tests of the file do not pay '
+        . 'costs at least %.3f s, '
+        . 'and that the part every test of the file pays costs at most %.3f s, the time of the fastest test of the file. '
+        . 'So the causes in the test body rank before the causes in the hook or the trait. '
+        . 'Causes in the same part keep the fixed order, because the run does not time a single cause.';
+
+    private const string FIXED_ORDER = 'The run does not time a single cause, so it cannot show which matching cause costs more. '
+        . 'The cause is the first in the fixed order, and the other matching causes follow in that order.';
+
     public function __construct(private string $projectRoot, private float $threshold, private int $top)
     {
     }
@@ -114,10 +123,12 @@ final readonly class SlowAnalysis
      */
     private function classified(SlowTest $measured, SlowFile $file, ?Candidate $candidate, array $scan): SlowTest
     {
-        $findings = $scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [];
-
-        $evidence = $this->evidenceByCause($findings, $measured->seconds, $file);
-        $causes = array_map(Cause::from(...), array_keys($evidence));
+        $findings = $this->applicable($scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [], $measured->seconds, $file);
+        $matched = $this->causesOf($findings);
+        $own = $this->causesOf(array_values(array_filter($findings, static fn (Finding $finding): bool => !$finding->shared)));
+        $paidByEveryTest = array_values(array_filter($matched, static fn (Cause $cause): bool => !in_array($cause, $own, strict: true)));
+        $isRanked = $this->provesOwnCostHigher($measured->seconds, $file) && $own !== [] && $paidByEveryTest !== [];
+        $causes = $isRanked ? [...$own, ...$paidByEveryTest] : $matched;
         $cause = $causes[0] ?? Cause::Unclassified;
 
         return new SlowTest(
@@ -125,34 +136,70 @@ final readonly class SlowAnalysis
             $measured->seconds,
             slow: true,
             cause: $cause,
-            evidence: $evidence[$cause->value] ?? [],
+            evidence: $this->evidenceOf($cause, $findings, $file),
             alsoMatched: array_slice($causes, 1),
+            causeOrder: $this->causeOrder(count($causes), $isRanked, $measured->seconds, $file),
             redundancy: $candidate,
         );
     }
 
+    private function causeOrder(int $matched, bool $isRanked, float $seconds, SlowFile $file): ?string
+    {
+        return match (true) {
+            $matched < 2 => null,
+            $isRanked => sprintf(self::RANKED_ORDER, $seconds - $file->fastest, $file->fastest),
+            default => self::FIXED_ORDER,
+        };
+    }
+
+    private function paysSharedCost(float $seconds, SlowFile $file): bool
+    {
+        return $file->testCases >= 2 && $file->fastest >= self::SHARED_COST_RATIO * $seconds;
+    }
+
+    private function provesOwnCostHigher(float $seconds, SlowFile $file): bool
+    {
+        return $file->testCases >= 2 && !$this->paysSharedCost($seconds, $file);
+    }
+
     /**
      * @param list<\Pekral\TestRedundancy\Slow\Finding> $findings
-     * @return array<string, list<string>>
+     * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private function evidenceByCause(array $findings, float $seconds, SlowFile $file): array
+    private function applicable(array $findings, float $seconds, SlowFile $file): array
     {
-        $isSharedCost = $file->testCases >= 2 && $file->fastest >= self::SHARED_COST_RATIO * $seconds;
-        $applicable = array_filter($findings, static fn (Finding $finding): bool => $isSharedCost || !$finding->cause->needsSharedCost());
-        $evidence = [];
+        $paysSharedCost = $this->paysSharedCost($seconds, $file);
 
-        foreach (Cause::cases() as $cause) {
-            $own = array_values(array_map(
-                static fn (Finding $finding): string => $finding->evidence,
-                array_filter($applicable, static fn (Finding $finding): bool => $finding->cause === $cause),
-            ));
+        return array_values(array_filter(
+            $findings,
+            static fn (Finding $finding): bool => $paysSharedCost || !$finding->cause->needsSharedCost(),
+        ));
+    }
 
-            if ($own !== []) {
-                $evidence[$cause->value] = $cause->needsSharedCost() ? [...$own, $this->sharedCostProof($file)] : $own;
-            }
-        }
+    /**
+     * @param list<\Pekral\TestRedundancy\Slow\Finding> $findings
+     * @return list<\Pekral\TestRedundancy\Slow\Cause>
+     */
+    private function causesOf(array $findings): array
+    {
+        return array_values(array_filter(
+            Cause::cases(),
+            static fn (Cause $cause): bool => array_any($findings, static fn (Finding $finding): bool => $finding->cause === $cause),
+        ));
+    }
 
-        return $evidence;
+    /**
+     * @param list<\Pekral\TestRedundancy\Slow\Finding> $findings
+     * @return list<string>
+     */
+    private function evidenceOf(Cause $cause, array $findings, SlowFile $file): array
+    {
+        $own = array_values(array_map(
+            static fn (Finding $finding): string => $finding->evidence,
+            array_filter($findings, static fn (Finding $finding): bool => $finding->cause === $cause),
+        ));
+
+        return $own !== [] && $cause->needsSharedCost() ? [...$own, $this->sharedCostProof($file)] : $own;
     }
 
     private function sharedCostProof(SlowFile $file): string

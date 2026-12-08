@@ -79,6 +79,8 @@ It works for PHPUnit and Pest. A run of several test files splits into parallel 
 one process. The report lists the slowest tests and files, marks each test that takes at least the threshold, and gives
 each slow test one cause, the evidence for it, a fix and the step that confirms it. A slow test that other tests cover
 also carries a separate `redundancy` entry: redundancy says nothing about the cause of the time.
+When several causes match one test, the report names the costlier one where the run proves it, keeps the fixed order and says so
+where it does not, and lists the other matching causes.
 
 ```bash
 vendor/bin/test-redundancy slow --format=text

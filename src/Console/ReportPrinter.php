@@ -100,6 +100,13 @@ final readonly class ReportPrinter
 
         if ($test->cause instanceof Cause) {
             $lines[] = '    cause: ' . $test->cause->value;
+
+            if ($test->alsoMatched !== []) {
+                $alsoMatched = array_map(static fn (Cause $cause): string => $cause->value, $test->alsoMatched);
+                $lines[] = '    also matched: ' . implode(', ', $alsoMatched);
+                $lines[] = '    cause order: ' . $test->causeOrder;
+            }
+
             $lines = [...$lines, ...array_map(static fn (string $evidence): string => '    evidence: ' . $evidence, $test->evidence)];
             $lines[] = '    fix: ' . $test->fix();
             $lines[] = '    confirm with: ' . $test->cause->confirmWith();
