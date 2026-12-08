@@ -77,6 +77,7 @@ function pestProject(): string
         $project = gitRepository();
         new Filesystem()->mirror(fixturePath('pest'), $project, options: ['override' => true]);
         removeDirectory($project . '/build');
+        removeDirectory($project . '/.test-redundancy');
         file_put_contents($project . '/test-redundancy.json', (string) json_encode([
             'map' => 'build/coverage-map.json.gz',
             'runner' => Path::canonicalize(__DIR__ . '/../vendor/bin/pest'),
