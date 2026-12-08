@@ -74,7 +74,7 @@ Without a path, `analyse` takes the test files the branch changes against `origi
 
 ## Slow tests
 
-`slow` runs the whole suite once with per-test coverage and reads the time of every test from the JUnit log of the runner.
+`slow` runs the whole suite once with per-test coverage, runs the files with failed tests again, and reads the time of every test from the JUnit log of the runner.
 It works for PHPUnit and Pest. A run of several test files splits into parallel groups, and a run of one test file is
 one process. The report lists the slowest tests and files, marks each test that takes at least the threshold, and gives
 each slow test one cause, the evidence for it, a fix and the step that confirms it.
