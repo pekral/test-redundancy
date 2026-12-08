@@ -7377,3 +7377,37 @@ it('reviews, never deletes, a dataset row whose values its sibling row swaps bet
         ->and($report->candidates[0]->differsBy)->toBe(['calls:$copy->returns(false)>$metadata->returns(true)'])
         ->and($report->candidates[0]->action())->toBe(Action::Review);
 });
+
+it('deletes a test that makes the same calls with the same values on renamed receivers', function (string $candidateBody, string $coveringBody): void {
+    $candidate = analyzeTestPair(candidateBody: $candidateBody, coveringBody: $coveringBody)->candidates[0];
+
+    expect($candidate->differsBy)->toBe([])
+        ->and($candidate->action())->toBe(Action::Delete);
+})->with([
+    'renamed local variables' => [
+        '$copy = new Stub(); $copy->returns(false); $metadata = new Stub(); $metadata->returns(true); expect(true)->toBeTrue();',
+        '$source = new Stub(); $source->returns(false); $target = new Stub(); $target->returns(true); expect(true)->toBeTrue();',
+    ],
+    'renamed Mockery doubles' => [
+        '$copy = Mockery::mock(Disk::class); $copy->shouldReceive(\'write\')->andReturn(false); '
+            . '$metadata = Mockery::mock(Disk::class); $metadata->shouldReceive(\'put\')->andReturn(true); expect(true)->toBeTrue();',
+        '$source = Mockery::mock(Disk::class); $source->shouldReceive(\'write\')->andReturn(false); '
+            . '$target = Mockery::mock(Disk::class); $target->shouldReceive(\'put\')->andReturn(true); expect(true)->toBeTrue();',
+    ],
+    'renamed properties' => [
+        '$this->copy->returns(false); $this->metadata->returns(true); expect(true)->toBeTrue();',
+        '$this->source->returns(false); $this->target->returns(true); expect(true)->toBeTrue();',
+    ],
+]);
+
+it('reviews a test that swaps the values of two Mockery calls between its statements', function (): void {
+    $candidate = analyzeTestPair(
+        candidateBody: '$copy = Mockery::mock(Disk::class); $copy->shouldReceive(\'write\')->andReturn(false); '
+            . '$metadata = Mockery::mock(Disk::class); $metadata->shouldReceive(\'put\')->andReturn(true); expect(true)->toBeTrue();',
+        coveringBody: '$copy = Mockery::mock(Disk::class); $copy->shouldReceive(\'write\')->andReturn(true); '
+            . '$metadata = Mockery::mock(Disk::class); $metadata->shouldReceive(\'put\')->andReturn(false); expect(true)->toBeTrue();',
+    )->candidates[0];
+
+    expect($candidate->differsBy)->not->toBe([])
+        ->and($candidate->action())->toBe(Action::Review);
+});
