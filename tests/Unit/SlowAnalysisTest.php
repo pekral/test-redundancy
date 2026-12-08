@@ -579,3 +579,17 @@ it('says in an open point that only the functions of tests/Pest.php are read fro
         . 'A hook, a trait or a function in any other file, such as a base test case, is not read.',
     );
 });
+
+it('names a process that two tests reach in a function of tests/Pest.php through different paths (#241)', function (): void {
+    $source = "it('works', function (): void {\n    pestProject();\n    expect(1)->toBe(1);\n});\n\n"
+        . "it('also works', function (): void {\n    gitRepository();\n    expect(2)->toBe(2);\n});\n";
+    $project = slowProject([
+        'Pest.php' => "function gitRepository(): void\n{\n    shell_exec('git init');\n}\n\nfunction pestProject(): void\n{\n    gitRepository();\n}\n",
+        'FeatureTest.php' => $source,
+    ]);
+
+    $report = slowReport($project, ['tests/FeatureTest.php :: it works' => 2.0, 'tests/FeatureTest.php :: it also works' => 1.5]);
+
+    expect(slowTestOf($report, 'it works')->cause)->toBe(Cause::ExternalResource)
+        ->and(slowTestOf($report, 'it also works')->cause)->toBe(Cause::ExternalResource);
+});
