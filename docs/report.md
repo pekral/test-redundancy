@@ -187,12 +187,13 @@ file, because there a single test case is compared with the test cases of other 
 | Field | Meaning |
 | --- | --- |
 | `tests` | The slowest tests, ordered by `seconds`, at most `--top` of them (`0` lists all). Each has the fields below. |
-| `files` | The slowest test files by the sum of the times of their tests: `file`, `seconds`, `testCases`, `slowTests` and `fastestSeconds`, the time of the fastest test of the file. |
+| `files` | The slowest test files by the sum of the times of their tests: `file`, `seconds`, `testCases`, `slowTests` and `fastestSeconds`, the time of the fastest test of the file. A file also carries `holdsWallTime`, `wallTimeEvidence` and `fix`, see below. |
 | `summary.wallSeconds` | The wall time of the run, including the overhead of the coverage driver and the retry run of the files with failed tests. |
 | `summary.testSeconds` | The sum of the times of every test case. It is larger than `wallSeconds` when the groups run in parallel. |
 | `summary.threshold`, `summary.slowTests` | The threshold in seconds, and the number of tests at or above it, also those the list leaves out. |
 | `summary.testCases`, `summary.testFiles`, `summary.failedTests` | The test cases and files of the run, and the test cases that failed. |
-| `openPoints` | What the report cannot settle: slow tests it did not list, slow tests with no proven cause, failed tests, tests that failed and passed on a retry (their times come from the retry run), and the files it did not read. |
+| `summary.processes` | The number of processes that ran the test files at the same time. `null` when the run has no schedule, because it ran files again after a failure. |
+| `openPoints` | What the report cannot settle: slow tests it did not list, slow tests with no proven cause, failed tests, tests that failed and passed on a retry (their times come from the retry run), a run with no schedule of its processes, and the files it did not read. |
 | `workflow` | The rules an agent follows for the whole report. |
 
 Each entry of `tests`:
@@ -205,9 +206,29 @@ Each entry of `tests`:
 | `alsoMatched` | The other causes the tool found in the same test, in the fixed order. The text report prints them as `also matched`. |
 | `causeOrder` | `null` when one cause or none matches. Otherwise one sentence that says the run does not time a single cause, so it cannot show which matching cause costs more, and that `cause` and `alsoMatched` follow the fixed order. |
 | `evidence` | The lines of the test file that prove the cause. Empty for `unclassified`. |
-| `fix` | The fix for the cause. It never changes an assertion and never deletes a test. `unclassified` proposes no fix. |
-| `confirmWith` | The step that confirms the cause, such as a profiler run of the test alone, or a run with the network cut. The tool never runs a profiler or cuts the network itself. |
+| `contention` | Only for a slow `unclassified` test, otherwise `null`: whether the test ran while other processes ran. An object with `status` and `evidence`, see below. |
+| `fix` | The fix for the cause. It never changes an assertion and never deletes a test. `unclassified` proposes no fix, and neither does a test with `contention.status` `affected`. |
+| `confirmWith` | The step that confirms the cause, such as a profiler run of the test alone, or a run with the network cut. For `contention.status` `affected` it is a run of the test alone, which settles the contention. The tool never runs a profiler or cuts the network itself. |
 | `redundancy` | For a slow test that other tests cover, whatever its cause: the `action`, `coveredBy` and `steps` of the redundancy analysis, and a `recommendation`. The recommendation is `Delete the test` only for the action `delete`, and `Do not delete the test yet` for every other action, so review the test first. `null` for a test the analysis does not report or marks `keep`. |
+
+`contention.status` of a slow `unclassified` test is one of:
+
+| Status | Meaning |
+| --- | --- |
+| `affected` | The schedule of the run shows that at least one other process was still running when the test started. The run has no time of the test alone, so it cannot show how many of the seconds are contention. The report proposes no fix of the test body, and `confirmWith` says to run the test alone. |
+| `alone` | The schedule shows that no other process was running when the test started, so contention does not explain the seconds. `fix` and `confirmWith` stay those of `unclassified`. |
+| `unproven` | The run recorded no schedule for the test, so it cannot prove whether other tests ran at the same time. `fix` and `confirmWith` stay those of `unclassified`. |
+
+A test with a proven cause has `contention: null`, because its evidence comes from the test file and does not depend on
+what ran beside it.
+
+Each entry of `files` also has:
+
+| Field | Meaning |
+| --- | --- |
+| `holdsWallTime` | `true` when the file needs more seconds in one process than the even share of the run: the sum of every test time divided by `summary.processes`. One file runs in one process, so the wall time cannot fall below its seconds while the file stays whole, and no placement of the other files helps. |
+| `wallTimeEvidence` | The seconds of the file, the even share and the wall limit the file sets. Empty when `holdsWallTime` is `false`. |
+| `fix` | For a file with `holdsWallTime`: split it into at least as many files as its seconds divided by the even share, by test or by dataset, and keep every assertion. For a file with one test case: the statement that splitting does not help. `null` otherwise. |
 
 An `unclassified` test is a result, not a failure: the tool names a cause only when it can prove one, and `confirmWith`
 says which step settles the rest.

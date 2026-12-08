@@ -26,7 +26,7 @@ it('runs the suite once and ranks the tests and files of a Pest suite run in par
         ->and(valueAt($report, 'summary.testSeconds'))->toBeGreaterThan(0)
         ->and($seconds)->toBe($ranked)
         ->and(valueAt($redundant, 'cause'))->toBe('unclassified')
-        ->and(valueAt($redundant, 'fix'))->toStartWith('No fix is proposed')
+        ->and(valueAt($redundant, 'fix'))->toStartWith('No fix')
         ->and(valueAt($redundant, 'redundancy.action'))->toBe('delete')
         ->and(valueAt($redundant, 'redundancy.recommendation'))->toStartWith('Delete the test');
 });
@@ -73,7 +73,7 @@ it('prints the slow report as text for people (#232)', function (): void {
         ->toContain('Slowest tests')
         ->toContain('tests/CalculatorTest.php :: it adds one and two  [slow]')
         ->toContain('cause: unclassified')
-        ->toContain('confirm with: Run the test alone under a profiler')
+        ->toContain('confirm with: Run the test alone')
         ->toContain('redundancy: delete, covered by')
         ->toContain('redundancy recommendation: Delete the test')
         ->toContain('Slowest files')
@@ -182,4 +182,37 @@ it('runs the slow command by its name and lists it among the commands (#232)', f
 
     expect($application->has('slow'))->toBeTrue()
         ->and($application->withDefaultCommand(['test-redundancy', 'slow', '--top=3']))->toBe(['test-redundancy', 'slow', '--top=3']);
+});
+
+it('marks the contention of a slow test and the file that holds the wall time in the JSON report of a parallel run (#242)', function (): void {
+    $tester = command(fixturePath('pest'), 'slow');
+
+    $tester->execute(['paths' => ['tests'], '--threshold' => '0']);
+    $report = decodedJson($tester->getDisplay());
+    $tests = (array) valueAt($report, 'tests');
+    $files = (array) valueAt($report, 'files');
+    $holding = array_values(array_filter($files, static fn (mixed $file): bool => is_array($file) && $file['holdsWallTime'] === true));
+    $unknownStatuses = array_filter(
+        array_map(static fn (mixed $test): mixed => valueAt($test, 'contention.status'), $tests),
+        static fn (mixed $status): bool => !in_array($status, ['affected', 'alone'], strict: true),
+    );
+
+    expect(valueAt($report, 'summary.processes'))->toBe(2)
+        ->and($unknownStatuses)->toBe([])
+        ->and($holding)->toHaveCount(1)
+        ->and(valueAt($holding[0], 'wallTimeEvidence'))->not->toBe([])
+        ->and(valueAt($holding[0], 'fix'))->toStartWith('Split the file');
+});
+
+it('marks the contention of a slow test and the file that holds the wall time in the text report of a parallel run (#242)', function (): void {
+    $tester = command(fixturePath('pest'), 'slow');
+
+    $tester->execute(['paths' => ['tests'], '--threshold' => '0', '--format' => 'text']);
+
+    expect($tester->getDisplay())->toContain('Processes')
+        ->toContain('contention: ')
+        ->toContain('contention evidence: ')
+        ->toContain('holds the wall time')
+        ->toContain('wall time evidence: ')
+        ->toContain('fix: Split the file');
 });

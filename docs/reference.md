@@ -628,6 +628,30 @@ test body. So the fixed order above always applies. `cause` is the first matchin
 lists the other matching causes in the same order, and `causeOrder` says that the run does not time a single cause. The
 text report prints `alsoMatched` as `also matched` and `causeOrder` as `cause order`.
 
+## How `slow` marks contention and the wall time
+
+The run times a test case and a test file, never a test alone. So `slow` derives two markers from the schedule of the run
+only: which test files each process ran, the order of the tests in each process, and the seconds of every test.
+A process runs its tests one after another, so a test starts when the earlier tests of its process have ended. The
+startup of the process is not timed. Every process starts at the same time.
+
+**Contention of a test.** A slow test with no proven cause (`unclassified`) is checked against the schedule. When at least
+one other process is still busy at the moment the test starts, the status is `affected`: the test ran beside another
+process. The run has no time of the test alone, so it cannot show how many of its seconds that costs, and the report
+says so in `contention.evidence`. It proposes no fix of the test body, because the seconds may be contention and not a
+cost of the test. `confirmWith` says to run the test alone. When no other process is busy, the status is `alone`: the
+tail of the longest process has no company, so contention does not explain it. A run that ran files again after a
+failure has no schedule, so every status is `unproven` and `openPoints` says so. A test with a proven cause has no
+`contention`, because the source proves its cost.
+
+**The file that holds the wall time.** Pest and PHPUnit run a file in one process, so a file cannot be shared between
+processes. The even share of the run is the sum of every test time divided by the number of processes. A file with more
+seconds than the even share has `holdsWallTime: true`: even a perfect placement of the other files leaves the wall time
+at its seconds or higher. The `fix` is to split the file into at least as many files as its seconds divided by the even
+share. A file with one test case cannot be split into files, and the `fix` says so. A file at the even share or below is
+not marked, because splitting it does not lower the wall time. The marker is a lower bound from the test times, not a
+measurement of the wall time: the wall time of the run also includes the startup of the processes and the retry run.
+
 ## How it works
 
 1. One test run with `--coverage-php` and `--log-junit` records which test case — every dataset row separately —

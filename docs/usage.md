@@ -139,7 +139,8 @@ test case from the JUnit log of each group. The run uses the same per-test cover
 the overhead of the coverage driver: compare tests with each other, and measure the gain of a fix by the wall time of
 your suite without coverage. A run of several test files splits into parallel groups; a run of one test file is one
 process. Both work for PHPUnit and Pest. The report records the wall time of the run, the sum of the times of the test
-cases, and the time of every test case (`--top=0`).
+cases, and the time of every test case (`--top=0`). It also marks which slow tests ran beside another process and which
+file holds the wall time, see [How `slow` marks contention and the wall time](reference.md#how-slow-marks-contention-and-the-wall-time).
 
 `slow` exits with `1` while a test case fails, because the time of a failed test is not reliable. It writes the
 durations of the test files to `.test-redundancy/durations.json` like `analyse`, and it never writes the baseline, so it

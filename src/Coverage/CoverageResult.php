@@ -14,9 +14,15 @@ final readonly class CoverageResult
      * @param array<string, string> $failedTests
      * @param array<string, float> $seconds
      * @param list<string> $passedOnRetry
+     * @param list<list<string>> $groups
      */
-    public function __construct(public array $linesByTest, public array $failedTests, public array $seconds, public array $passedOnRetry)
-    {
+    public function __construct(
+        public array $linesByTest,
+        public array $failedTests,
+        public array $seconds,
+        public array $passedOnRetry,
+        public array $groups = [],
+    ) {
     }
 
     public static function empty(): self

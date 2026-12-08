@@ -81,6 +81,10 @@ each slow test one cause, the evidence for it, a fix and the step that confirms 
 also carries a separate `redundancy` entry: redundancy says nothing about the cause of the time.
 The run times a test, never a single cause. When several causes match one test, the report therefore keeps the fixed order
 below, says so in `causeOrder`, and lists the other matching causes as `alsoMatched`, in JSON and in the text report.
+A slow test with no proven cause that ran while another process ran carries `contention: affected`, and the report
+proposes no fix of its body, because the run has no time of the test alone. The file that needs more seconds in one
+process than the even share of the run carries `holdsWallTime`, and the report proposes splitting it. Both markers are in
+the JSON and in the text report.
 
 ```bash
 vendor/bin/test-redundancy slow --format=text

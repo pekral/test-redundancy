@@ -183,7 +183,7 @@ final readonly class CoverageRun
 
         $this->recordDurations($secondsByFile);
 
-        return new CoverageResult($linesByTest, $failedTests, $secondsByTest, []);
+        return new CoverageResult($linesByTest, $failedTests, $secondsByTest, [], array_column($runs, 3));
     }
 
     /**

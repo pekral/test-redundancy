@@ -10,6 +10,7 @@ use Pekral\TestRedundancy\Analysis\AgentReport;
 use Pekral\TestRedundancy\Analysis\Candidate;
 use Pekral\TestRedundancy\Analysis\FileReport;
 use Pekral\TestRedundancy\Slow\Cause;
+use Pekral\TestRedundancy\Slow\Contention;
 use Pekral\TestRedundancy\Slow\SlowFile;
 use Pekral\TestRedundancy\Slow\SlowReport;
 use Pekral\TestRedundancy\Slow\SlowTest;
@@ -65,6 +66,7 @@ final readonly class ReportPrinter
         $this->io->definitionList(
             ['Wall time' => sprintf('%.3f s', $report->wallSeconds)],
             ['Sum of test times' => sprintf('%.3f s', $report->testSeconds)],
+            ['Processes' => $report->processes > 0 ? (string) $report->processes : 'unknown'],
             ['Test cases' => (string) $report->testCases],
             ['Slow tests' => sprintf('%d (from %s s)', $report->slowTests, $report->threshold)],
             ['Failed tests' => (string) $report->failedTests],
@@ -73,16 +75,7 @@ final readonly class ReportPrinter
         $this->io->section('Slowest tests');
         $this->io->listing(array_map($this->describeSlowTest(...), $report->tests));
         $this->io->section('Slowest files');
-        $this->io->listing(array_map(
-            static fn (SlowFile $file): string => OutputFormatter::escape(sprintf(
-                '%.3f s  %s (%d test cases, %d slow)',
-                $file->total,
-                $file->file,
-                $file->testCases,
-                $file->slow,
-            )),
-            $report->files,
-        ));
+        $this->io->listing(array_map($this->describeSlowFile(...), $report->files));
 
         $openPoints = $report->openPoints();
 
@@ -92,6 +85,28 @@ final readonly class ReportPrinter
 
         $this->io->writeln('<comment>Open points</comment>');
         $this->io->listing(array_map(OutputFormatter::escape(...), $openPoints));
+    }
+
+    /**
+     * @param list<string> $values
+     * @return list<string>
+     */
+    private function labelled(string $label, array $values): array
+    {
+        return array_map(static fn (string $value): string => sprintf('    %s: %s', $label, $value), $values);
+    }
+
+    private function describeSlowFile(SlowFile $file): string
+    {
+        $lines = [sprintf('%.3f s  %s (%d test cases, %d slow)', $file->total, $file->file, $file->testCases, $file->slow)];
+
+        if ($file->holdsWallTime()) {
+            $lines[] = '    holds the wall time';
+            $lines = [...$lines, ...$this->labelled('wall time evidence', $file->wallTimeEvidence)];
+            $lines[] = '    fix: ' . $file->fix;
+        }
+
+        return OutputFormatter::escape(implode("\n", $lines));
     }
 
     private function describeSlowTest(SlowTest $test): string
@@ -107,9 +122,15 @@ final readonly class ReportPrinter
                 $lines[] = '    cause order: ' . $test->causeOrder;
             }
 
-            $lines = [...$lines, ...array_map(static fn (string $evidence): string => '    evidence: ' . $evidence, $test->evidence)];
+            $lines = [...$lines, ...$this->labelled('evidence', $test->evidence)];
+
+            if ($test->contention instanceof Contention) {
+                $lines[] = '    contention: ' . $test->contention->value;
+                $lines = [...$lines, ...$this->labelled('contention evidence', $test->contentionEvidence)];
+            }
+
             $lines[] = '    fix: ' . $test->fix();
-            $lines[] = '    confirm with: ' . $test->cause->confirmWith();
+            $lines[] = '    confirm with: ' . $test->confirmWith();
         }
 
         if ($test->redundancy instanceof Candidate) {
