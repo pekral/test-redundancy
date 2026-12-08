@@ -17,6 +17,12 @@ final readonly class SlowReport implements JsonSerializable
         . 'alsoMatched lists causes found in the same test that follow in the fixed order, and causeOrder '
         . 'says that the run does not time a single cause, so it cannot show which of them costs more.',
         'unclassified means the tool cannot prove a cause. Never guess one: settle it with the step in confirmWith.',
+        'contention is set for an unclassified slow test only. affected: another process ran when the test started, per the '
+        . 'schedule of the run, and the run has no time of the test alone, so it cannot show how many of the seconds are contention. '
+        . 'The report proposes no fix of the test body: settle it with the step in confirmWith. '
+        . 'alone: no other process ran. unproven: the run recorded no schedule for the test.',
+        'holdsWallTime: true marks a file that needs more seconds in one process than the even share of summary.testSeconds across '
+        . 'summary.processes, so the wall time cannot fall below its seconds while the file stays whole. Split it as its fix says.',
         'redundancy is not a cause. It says that other tests cover the lines of the test, whatever its cause, '
         . 'and its recommendation says what to do about it.',
         'Never change an assertion. Never delete a test unless the action in redundancy is "delete".',
@@ -40,6 +46,7 @@ final readonly class SlowReport implements JsonSerializable
         public int $slowTests,
         public int $failedTests,
         public int $passedOnRetry,
+        public int $processes = 0,
     ) {
     }
 
@@ -67,6 +74,10 @@ final readonly class SlowReport implements JsonSerializable
                     $this->passedOnRetry,
                 )
                 : null,
+            $this->processes === 0 && $this->testCases > 0
+                ? 'The run has no schedule of its processes, because it ran files again after a failure. '
+                    . 'The report cannot prove which tests ran at the same time or which file holds the wall time.'
+                : null,
             $this->slowTests > 0
                 ? 'The causes come from the test file. A hook, a trait or a helper in another file, such as tests/Pest.php '
                     . 'or a base test case, is not read.'
@@ -84,6 +95,7 @@ final readonly class SlowReport implements JsonSerializable
             'openPoints' => $this->openPoints(),
             'summary' => [
                 'failedTests' => $this->failedTests,
+                'processes' => $this->processes > 0 ? $this->processes : null,
                 'slowTests' => $this->slowTests,
                 'testCases' => $this->testCases,
                 'testFiles' => $this->testFiles,

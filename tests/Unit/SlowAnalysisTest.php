@@ -6,6 +6,7 @@ use Pekral\TestRedundancy\Analysis\Candidate;
 use Pekral\TestRedundancy\Analysis\FileReport;
 use Pekral\TestRedundancy\Coverage\CoverageResult;
 use Pekral\TestRedundancy\Slow\Cause;
+use Pekral\TestRedundancy\Slow\Contention;
 use Pekral\TestRedundancy\Slow\SlowAnalysis;
 use Pekral\TestRedundancy\Slow\SlowFile;
 use Pekral\TestRedundancy\Slow\SlowReport;
@@ -29,10 +30,17 @@ function slowProject(array $files): string
 /**
  * @param array<string, float> $seconds
  * @param list<\Pekral\TestRedundancy\Analysis\FileReport> $reports
+ * @param list<list<string>> $groups
  */
-function slowReport(string $project, array $seconds, float $threshold = 1.0, int $top = 20, array $reports = []): SlowReport
-{
-    return new SlowAnalysis($project, $threshold, $top)->report(new CoverageResult([], [], $seconds, []), $reports, 3.5);
+function slowReport(
+    string $project,
+    array $seconds,
+    float $threshold = 1.0,
+    int $top = 20,
+    array $reports = [],
+    array $groups = [],
+): SlowReport {
+    return new SlowAnalysis($project, $threshold, $top)->report(new CoverageResult([], [], $seconds, [], $groups), $reports, 3.5);
 }
 
 function slowTestOf(SlowReport $report, string $testCase): SlowTest
@@ -301,10 +309,152 @@ it('keeps the cause found in the source and reports the redundancy of the same t
 });
 
 it('lists a test below the threshold without a cause, a fix and an open point', function (): void {
-    $report = slowReport(slowProject([]), ['tests/SampleTest.php :: it is fast' => 0.1]);
+    $report = slowReport(slowProject([]), ['tests/SampleTest.php :: it is fast' => 0.1], groups: [['tests/SampleTest.php']]);
 
     expect($report->tests[0]->cause)->toBeNull()
         ->and($report->tests[0]->fix())->toBeNull()
         ->and($report->tests[0]->jsonSerialize()['confirmWith'])->toBeNull()
         ->and($report->openPoints())->toBe([]);
+});
+
+function plainTestSource(): string
+{
+    return "it('works', function (): void {\n    expect(1)->toBe(1);\n});\n";
+}
+
+function fileOf(SlowReport $report, string $file): SlowFile
+{
+    foreach ($report->files as $candidate) {
+        if ($candidate->file === $file) {
+            return $candidate;
+        }
+    }
+
+    throw new RuntimeException('The report lists no file ' . $file);
+}
+
+it('marks a slow test with no proven cause that ran beside another process as affected by contention (#242)', function (): void {
+    $project = slowProject(['ATest.php' => plainTestSource(), 'BTest.php' => plainTestSource()]);
+
+    $report = slowReport(
+        $project,
+        ['tests/ATest.php :: it works' => 2.0, 'tests/BTest.php :: it works' => 3.0],
+        groups: [['tests/ATest.php'], ['tests/BTest.php']],
+    );
+    $test = $report->tests[1];
+
+    expect($test->file())->toBe('tests/ATest.php')
+        ->and($test->cause)->toBe(Cause::Unclassified)
+        ->and($test->contention)->toBe(Contention::Affected)
+        ->and($test->contentionEvidence)->toBe([
+            'other processes running when the test started, 0.000 s into its process: 1 of 1',
+            'the run has no time of the test alone, so it cannot show how many of its seconds are contention',
+        ])
+        ->and($test->fix())->toStartWith('No fix of the test body is proposed')
+        ->and($test->confirmWith())->toStartWith('Run the test alone')
+        ->and($test->jsonSerialize()['contention'])->toBe(['evidence' => $test->contentionEvidence, 'status' => 'affected'])
+        ->and($test->jsonSerialize()['fix'])->toBe($test->fix());
+});
+
+it('keeps the cause and the fix of a slow test the source explains and gives it no contention marker (#242)', function (): void {
+    $project = slowProject(['ATest.php' => "it('works', function (): void {\n    usleep(500000);\n});\n", 'BTest.php' => plainTestSource()]);
+
+    $report = slowReport(
+        $project,
+        ['tests/ATest.php :: it works' => 2.0, 'tests/BTest.php :: it works' => 3.0],
+        groups: [['tests/ATest.php'], ['tests/BTest.php']],
+    );
+    $test = $report->tests[1];
+
+    expect($test->cause)->toBe(Cause::RealWait)
+        ->and($test->contention)->toBeNull()
+        ->and($test->fix())->toBe(Cause::RealWait->fix())
+        ->and($test->confirmWith())->toBe(Cause::RealWait->confirmWith())
+        ->and($test->jsonSerialize()['contention'])->toBeNull();
+});
+
+it('says that no other process ran when the schedule shows the slow test alone and keeps the fix of an unclassified test (#242)', function (): void {
+    $project = slowProject(['ATest.php' => plainTestSource(), 'BTest.php' => plainTestSource()]);
+
+    $report = slowReport(
+        $project,
+        ['tests/ATest.php :: it first' => 1.0, 'tests/ATest.php :: it works' => 4.0, 'tests/BTest.php :: it works' => 1.0],
+        groups: [['tests/ATest.php'], ['tests/BTest.php']],
+    );
+    expect($report->tests[0]->file())->toBe('tests/ATest.php')
+        ->and($report->tests[0]->contention)->toBe(Contention::Alone)
+        ->and($report->tests[0]->contentionEvidence)->toBe(['no other process was running when the test started, 1.000 s into its process'])
+        ->and($report->tests[0]->fix())->toBe(Cause::Unclassified->fix())
+        ->and($report->tests[0]->confirmWith())->toBe(Cause::Unclassified->confirmWith());
+});
+
+it('says that it cannot prove contention when the run has no schedule and names it as an open point (#242)', function (): void {
+    $project = slowProject(['ATest.php' => plainTestSource()]);
+
+    $report = slowReport($project, ['tests/ATest.php :: it works' => 2.0]);
+
+    expect($report->tests[0]->contention)->toBe(Contention::Unproven)
+        ->and($report->tests[0]->fix())->toBe(Cause::Unclassified->fix())
+        ->and($report->processes)->toBe(0)
+        ->and($report->openPoints())->toContain(
+            'The run has no schedule of its processes, because it ran files again after a failure. '
+            . 'The report cannot prove which tests ran at the same time or which file holds the wall time.',
+        );
+});
+
+it('marks the file that needs more seconds in one process than the even share of the run and proposes splitting it (#242)', function (): void {
+    $report = slowReport(
+        slowProject([]),
+        ['tests/BigTest.php :: it a' => 4.0, 'tests/BigTest.php :: it b' => 4.0, 'tests/SmallTest.php :: it c' => 2.0],
+        groups: [['tests/BigTest.php'], ['tests/SmallTest.php']],
+    );
+    $big = fileOf($report, 'tests/BigTest.php');
+    $small = fileOf($report, 'tests/SmallTest.php');
+
+    expect($report->processes)->toBe(2)
+        ->and($big->holdsWallTime())->toBeTrue()
+        ->and($big->wallTimeEvidence)->toBe([
+            'the file takes 8.000 s in one process, more than the even share of 5.000 s (10.000 s of tests across 2 processes)',
+            'one file runs in one process, so the wall time cannot fall below 8.000 s while the file stays whole',
+        ])
+        ->and($big->fix)->toBe(
+            'Split the file into at least 2 files of 5.000 s or less each, by test or by dataset, so that the processes can balance. '
+            . 'Keep every test and every assertion. Run slow again: the wall time must fall.',
+        )
+        ->and($big->jsonSerialize()['holdsWallTime'])->toBeTrue()
+        ->and($big->jsonSerialize()['wallTimeEvidence'])->toBe($big->wallTimeEvidence)
+        ->and($big->jsonSerialize()['fix'])->toBe($big->fix)
+        ->and($small->holdsWallTime())->toBeFalse()
+        ->and($small->jsonSerialize()['holdsWallTime'])->toBeFalse()
+        ->and($small->jsonSerialize()['wallTimeEvidence'])->toBe([])
+        ->and($small->jsonSerialize()['fix'])->toBeNull();
+});
+
+it('marks no file when the processes carry the same seconds, because splitting a file then lowers nothing (#242)', function (): void {
+    $report = slowReport(
+        slowProject([]),
+        ['tests/ATest.php :: it a' => 5.0, 'tests/BTest.php :: it b' => 5.0],
+        groups: [['tests/ATest.php'], ['tests/BTest.php']],
+    );
+
+    expect(array_map(static fn (SlowFile $file): bool => $file->holdsWallTime(), $report->files))->toBe([false, false]);
+});
+
+it('says that a file with one test case holds the wall time but cannot be split into files (#242)', function (): void {
+    $report = slowReport(
+        slowProject([]),
+        ['tests/BigTest.php :: it a' => 8.0, 'tests/SmallTest.php :: it c' => 2.0],
+        groups: [['tests/BigTest.php'], ['tests/SmallTest.php']],
+    );
+
+    expect($report->files[0]->holdsWallTime())->toBeTrue()
+        ->and($report->files[0]->fix)->toBe(
+            'The file has one test case, so splitting it into files does not help. Only a faster test lowers the wall time.',
+        );
+});
+
+it('marks no file as holding the wall time when the run has no schedule (#242)', function (): void {
+    $report = slowReport(slowProject([]), ['tests/BigTest.php :: it a' => 8.0, 'tests/SmallTest.php :: it c' => 2.0]);
+
+    expect(array_map(static fn (SlowFile $file): bool => $file->holdsWallTime(), $report->files))->toBe([false, false]);
 });

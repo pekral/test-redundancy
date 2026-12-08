@@ -28,24 +28,9 @@ final readonly class SlowAnalysis
     {
         $ranked = $run->seconds;
         arsort($ranked);
-        $files = $this->files($ranked);
-        $candidates = $this->candidates($reports);
-        $scans = [];
-        $tests = [];
-
-        foreach (array_slice($ranked, 0, $this->limit(), preserve_keys: true) as $testKey => $seconds) {
-            $measured = new SlowTest($testKey, $seconds, slow: $seconds >= $this->threshold);
-
-            if (!$measured->slow) {
-                $tests[] = $measured;
-
-                continue;
-            }
-
-            $file = $measured->file();
-            $scans[$file] ??= SourceScanner::scan($this->projectRoot . DIRECTORY_SEPARATOR . $file);
-            $tests[] = $this->classified($measured, $files[$file], $candidates[$testKey] ?? null, $scans[$file]);
-        }
+        $schedule = Schedule::of($run);
+        $files = $this->files($ranked, $schedule);
+        $tests = $this->tests($ranked, $files, $this->candidates($reports), $schedule);
 
         usort($files, static fn (SlowFile $first, SlowFile $second): int => $second->total <=> $first->total);
 
@@ -60,7 +45,36 @@ final readonly class SlowAnalysis
             count(array_filter($ranked, fn (float $seconds): bool => $seconds >= $this->threshold)),
             count($run->failedTests),
             count($run->passedOnRetry),
+            $schedule->processes(),
         );
+    }
+
+    /**
+     * @param array<string, float> $ranked
+     * @param array<string, \Pekral\TestRedundancy\Slow\SlowFile> $files
+     * @param array<string, \Pekral\TestRedundancy\Analysis\Candidate> $candidates
+     * @return list<\Pekral\TestRedundancy\Slow\SlowTest>
+     */
+    private function tests(array $ranked, array $files, array $candidates, Schedule $schedule): array
+    {
+        $scans = [];
+        $tests = [];
+
+        foreach (array_slice($ranked, 0, $this->limit(), preserve_keys: true) as $testKey => $seconds) {
+            $measured = new SlowTest($testKey, $seconds, slow: $seconds >= $this->threshold);
+
+            if (!$measured->slow) {
+                $tests[] = $measured;
+
+                continue;
+            }
+
+            $file = $measured->file();
+            $scans[$file] ??= SourceScanner::scan($this->projectRoot . DIRECTORY_SEPARATOR . $file);
+            $tests[] = $this->classified($measured, $files[$file], $candidates[$testKey] ?? null, $scans[$file], $schedule);
+        }
+
+        return $tests;
     }
 
     private function limit(): ?int
@@ -72,7 +86,7 @@ final readonly class SlowAnalysis
      * @param array<string, float> $secondsByTest
      * @return array<string, \Pekral\TestRedundancy\Slow\SlowFile>
      */
-    private function files(array $secondsByTest): array
+    private function files(array $secondsByTest, Schedule $schedule): array
     {
         $secondsByFile = [];
 
@@ -81,14 +95,21 @@ final readonly class SlowAnalysis
         }
 
         $files = [];
+        $processes = $schedule->processes();
+        $testSeconds = array_sum($secondsByTest);
+        $evenShare = $testSeconds / max($processes, 1);
 
         foreach ($secondsByFile as $file => $seconds) {
+            $total = array_sum($seconds);
+            $holdsWallTime = $processes > 0 && $total > $evenShare;
             $files[$file] = new SlowFile(
                 $file,
-                array_sum($seconds),
+                $total,
                 count($seconds),
                 count(array_filter($seconds, fn (float $value): bool => $value >= $this->threshold)),
                 min($seconds),
+                $holdsWallTime ? $this->wallTimeEvidence($total, $evenShare, $testSeconds, $processes) : [],
+                $holdsWallTime ? $this->splitFix($total, $evenShare, count($seconds)) : null,
             );
         }
 
@@ -115,7 +136,7 @@ final readonly class SlowAnalysis
     /**
      * @param array<string, list<\Pekral\TestRedundancy\Slow\Finding>> $scan
      */
-    private function classified(SlowTest $measured, SlowFile $file, ?Candidate $candidate, array $scan): SlowTest
+    private function classified(SlowTest $measured, SlowFile $file, ?Candidate $candidate, array $scan, Schedule $schedule): SlowTest
     {
         $findings = $this->applicable($scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [], $measured->seconds, $file);
         $causes = $this->causesOf($findings);
@@ -130,7 +151,38 @@ final readonly class SlowAnalysis
             alsoMatched: array_slice($causes, 1),
             causeOrder: count($causes) > 1 ? self::FIXED_ORDER : null,
             redundancy: $candidate,
+            contention: $cause === Cause::Unclassified ? $schedule->contentionOf($measured->testKey) : null,
+            contentionEvidence: $cause === Cause::Unclassified ? $schedule->evidenceOf($measured->testKey) : [],
         );
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function wallTimeEvidence(float $total, float $evenShare, float $testSeconds, int $processes): array
+    {
+        return [
+            sprintf(
+                'the file takes %.3f s in one process, more than the even share of %.3f s (%.3f s of tests across %d processes)',
+                $total,
+                $evenShare,
+                $testSeconds,
+                $processes,
+            ),
+            sprintf('one file runs in one process, so the wall time cannot fall below %.3f s while the file stays whole', $total),
+        ];
+    }
+
+    private function splitFix(float $total, float $evenShare, int $testCases): string
+    {
+        return $testCases >= 2
+            ? sprintf(
+                'Split the file into at least %d files of %.3f s or less each, by test or by dataset, so that the processes can balance. '
+                . 'Keep every test and every assertion. Run slow again: the wall time must fall.',
+                (int) ceil($total / $evenShare),
+                $evenShare,
+            )
+            : 'The file has one test case, so splitting it into files does not help. Only a faster test lowers the wall time.';
     }
 
     private function paysSharedCost(float $seconds, SlowFile $file): bool

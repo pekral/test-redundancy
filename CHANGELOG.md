@@ -15,8 +15,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   separate `redundancy` entry with the action, the covering tests, the steps and a recommendation, because redundancy is
   not a cause of the time. The run times a test, never a single cause, so when several causes match one test, the
   cause is the first in the fixed order and `causeOrder` says so. `alsoMatched` lists the other causes in JSON and in
-  the text report. `--top` limits the list, JSON is the default
-  and `--format=text` is for people. README *Slow tests* lists the causes (#232, #244, #238).
+  the text report. A slow test with no proven cause carries a `contention` status from the schedule of the run:
+  `affected` when another process was still running when the test started, with no fix of the test body, because the run
+  has no time of the test alone; `alone`; or `unproven` when the run recorded no schedule. A file that needs more
+  seconds in one process than the even share of the run carries `holdsWallTime`, the evidence and a fix that splits it.
+  `--top` limits the list, JSON is the default
+  and `--format=text` is for people. README *Slow tests* lists the causes (#232, #244, #238, #242).
 
 ### Fixed
 

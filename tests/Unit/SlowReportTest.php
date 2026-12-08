@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 use Pekral\TestRedundancy\Console\Json;
 use Pekral\TestRedundancy\Slow\Cause;
+use Pekral\TestRedundancy\Slow\Contention;
 use Pekral\TestRedundancy\Slow\SlowFile;
 use Pekral\TestRedundancy\Slow\SlowReport;
 use Pekral\TestRedundancy\Slow\SlowTest;
@@ -47,6 +48,7 @@ it('reports the failed tests as an open point and the summary of the run', funct
     expect($report->openPoints())->toContain('2 tests failed in the run, so their durations are unreliable. Fix them and run slow again.')
         ->and(valueAt($json, 'summary'))->toEqual([
             'failedTests' => 2,
+            'processes' => null,
             'slowTests' => 1,
             'testCases' => 1,
             'testFiles' => 1,
@@ -54,12 +56,53 @@ it('reports the failed tests as an open point and the summary of the run', funct
             'threshold' => 1.0,
             'wallSeconds' => 4.5,
         ])
-        ->and(valueAt($json, 'files.0'))->toEqual(
-            ['fastestSeconds' => 2.0, 'file' => 'tests/SampleTest.php', 'seconds' => 2.0, 'slowTests' => 1, 'testCases' => 1],
-        )
+        ->and(valueAt($json, 'files.0'))->toEqual([
+            'fastestSeconds' => 2.0,
+            'file' => 'tests/SampleTest.php',
+            'fix' => null,
+            'holdsWallTime' => false,
+            'seconds' => 2.0,
+            'slowTests' => 1,
+            'testCases' => 1,
+            'wallTimeEvidence' => [],
+        ])
+        ->and(valueAt($json, 'tests.0.contention'))->toBeNull()
         ->and(valueAt($json, 'tests.0.cause'))->toBe('real-wait')
         ->and(valueAt($json, 'tests.0.evidence'))->toBe(['test body, line 1: usleep()'])
         ->and(valueAt($json, 'tests.0.redundancy'))->toBeNull()
         ->and(valueAt($json, 'tool'))->toBe('pekral/test-redundancy')
         ->and((array) valueAt($json, 'workflow'))->not->toBe([]);
+});
+
+it('carries the contention marker of a test and the wall time marker of a file in the JSON report (#242)', function (): void {
+    $test = new SlowTest(
+        'tests/SampleTest.php :: it works',
+        2.0,
+        slow: true,
+        cause: Cause::Unclassified,
+        contention: Contention::Affected,
+        contentionEvidence: ['other processes running when the test started, 0.000 s into its process: 1 of 1'],
+    );
+    $file = new SlowFile('tests/SampleTest.php', 8.0, 2, 1, 2.0, ['the file takes 8.000 s in one process'], 'Split the file.');
+    $report = new SlowReport([$test], [$file], 1.0, 8.5, 10.0, 3, 2, 1, 0, 0, processes: 2);
+
+    $json = decodedJson(Json::encode($report, pretty: false));
+
+    expect(valueAt($json, 'summary.processes'))->toBe(2)
+        ->and(valueAt($json, 'tests.0.contention.status'))->toBe('affected')
+        ->and(valueAt($json, 'tests.0.contention.evidence'))->toBe(['other processes running when the test started, 0.000 s into its process: 1 of 1'])
+        ->and(valueAt($json, 'tests.0.fix'))->toStartWith('No fix of the test body is proposed')
+        ->and(valueAt($json, 'tests.0.confirmWith'))->toStartWith('Run the test alone')
+        ->and(valueAt($json, 'files.0.holdsWallTime'))->toBeTrue()
+        ->and(valueAt($json, 'files.0.wallTimeEvidence'))->toBe(['the file takes 8.000 s in one process'])
+        ->and(valueAt($json, 'files.0.fix'))->toBe('Split the file.');
+});
+
+it('proposes no fix of the test body for contention and no cause of its own', function (): void {
+    expect(Contention::Affected->fix())->toStartWith('No fix of the test body is proposed')
+        ->and(Contention::Affected->fix())->not->toContain('Delete')
+        ->and(Contention::Alone->fix())->toBeNull()
+        ->and(Contention::Unproven->fix())->toBeNull()
+        ->and(Contention::Alone->confirmWith())->toBeNull()
+        ->and(Contention::Unproven->confirmWith())->toBeNull();
 });

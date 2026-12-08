@@ -8,6 +8,8 @@ use Pekral\TestRedundancy\Analysis\FileReport;
 use Pekral\TestRedundancy\Console\Application;
 use Pekral\TestRedundancy\Console\ReportPrinter;
 use Pekral\TestRedundancy\Slow\Cause;
+use Pekral\TestRedundancy\Slow\Contention;
+use Pekral\TestRedundancy\Slow\SlowFile;
 use Pekral\TestRedundancy\Slow\SlowReport;
 use Pekral\TestRedundancy\Slow\SlowTest;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -357,4 +359,45 @@ it('prints no also matched line and no cause order for a slow test with one caus
     expect($text)->toContain('cause: real-wait')
         ->and($text)->not->toContain('also matched')
         ->and($text)->not->toContain('cause order');
+});
+
+it('prints the contention marker of a slow test and the wall time marker of a file in the text report (#242)', function (): void {
+    $output = new BufferedOutput();
+    $test = new SlowTest(
+        'tests/FooTest.php :: it works',
+        3.0,
+        slow: true,
+        cause: Cause::Unclassified,
+        contention: Contention::Affected,
+        contentionEvidence: ['other processes running when the test started, 0.000 s into its process: 1 of 1'],
+    );
+    $file = new SlowFile('tests/FooTest.php', 8.0, 2, 1, 2.0, ['the file takes 8.000 s in one process'], 'Split the file.');
+    $report = new SlowReport([$test], [$file], 1.0, 8.5, 10.0, 3, 2, 1, 0, 0, processes: 2);
+
+    new ReportPrinter(new SymfonyStyle(new ArrayInput([]), $output))->printSlowText($report);
+
+    expect($output->fetch())->toContain('contention: affected')
+        ->toContain('contention evidence: other processes running when the test started, 0.000 s into its process: 1 of 1')
+        ->toContain('fix: No fix of the test body is proposed')
+        ->toContain('confirm with: Run the test alone')
+        ->toContain('Processes')
+        ->toContain('tests/FooTest.php (2 test cases, 1 slow)')
+        ->toContain('holds the wall time')
+        ->toContain('wall time evidence: the file takes 8.000 s in one process')
+        ->toContain('fix: Split the file.');
+});
+
+it('prints no contention line for a test with a proven cause and no wall time line for a file that holds nothing (#242)', function (): void {
+    $output = new BufferedOutput();
+    $test = new SlowTest('tests/FooTest.php :: it works', 3.0, slow: true, cause: Cause::RealWait, evidence: ['test body, line 8: usleep()']);
+    $file = new SlowFile('tests/FooTest.php', 3.0, 1, 1, 3.0);
+    $report = new SlowReport([$test], [$file], 1.0, 3.5, 3.0, 1, 1, 1, 0, 0, processes: 2);
+
+    new ReportPrinter(new SymfonyStyle(new ArrayInput([]), $output))->printSlowText($report);
+
+    $text = $output->fetch();
+
+    expect($text)->not->toContain('contention')
+        ->and($text)->not->toContain('wall time evidence')
+        ->and($text)->not->toContain('holds the wall time');
 });

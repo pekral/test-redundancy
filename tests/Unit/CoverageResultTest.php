@@ -28,3 +28,12 @@ it('replaces the results of the retried files with the retry and lists the tests
         ->and($result->seconds)->toBe(['tests/ATest.php :: it a' => 1.0, 'tests/BTest.php :: it ok' => 0.5, 'tests/BTest.php :: it flakes' => 0.25])
         ->and($result->passedOnRetry)->toBe(['tests/BTest.php :: it flakes']);
 });
+
+it('keeps the schedule of the processes of a run and drops it when files ran again (#242)', function (): void {
+    $first = new CoverageResult([], [], ['tests/ATest.php :: it a' => 1.0], [], [['tests/ATest.php'], ['tests/BTest.php']]);
+    $retry = new CoverageResult([], [], ['tests/BTest.php :: it b' => 0.5], [], [['tests/BTest.php']]);
+
+    expect($first->groups)->toBe([['tests/ATest.php'], ['tests/BTest.php']])
+        ->and($first->withRetry($retry, ['tests/BTest.php'])->groups)->toBe([])
+        ->and(CoverageResult::empty()->groups)->toBe([]);
+});

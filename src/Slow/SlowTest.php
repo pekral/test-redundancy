@@ -21,6 +21,7 @@ final readonly class SlowTest implements JsonSerializable
     /**
      * @param list<string> $evidence
      * @param list<\Pekral\TestRedundancy\Slow\Cause> $alsoMatched
+     * @param list<string> $contentionEvidence
      */
     public function __construct(
         public string $testKey,
@@ -31,6 +32,8 @@ final readonly class SlowTest implements JsonSerializable
         public array $alsoMatched = [],
         public ?string $causeOrder = null,
         public ?Candidate $redundancy = null,
+        public ?Contention $contention = null,
+        public array $contentionEvidence = [],
     ) {
     }
 
@@ -46,7 +49,12 @@ final readonly class SlowTest implements JsonSerializable
 
     public function fix(): ?string
     {
-        return $this->cause?->fix();
+        return $this->contention?->fix() ?? $this->cause?->fix();
+    }
+
+    public function confirmWith(): ?string
+    {
+        return $this->contention?->confirmWith() ?? $this->cause?->confirmWith();
     }
 
     public function redundancyRecommendation(): ?string
@@ -64,6 +72,7 @@ final readonly class SlowTest implements JsonSerializable
      *     cause: string|null,
      *     causeOrder: string|null,
      *     confirmWith: string|null,
+     *     contention: array{evidence: list<string>, status: string}|null,
      *     evidence: list<string>,
      *     file: string,
      *     fix: string|null,
@@ -79,7 +88,10 @@ final readonly class SlowTest implements JsonSerializable
             'alsoMatched' => array_map(static fn (Cause $cause): string => $cause->value, $this->alsoMatched),
             'cause' => $this->cause?->value,
             'causeOrder' => $this->causeOrder,
-            'confirmWith' => $this->cause?->confirmWith(),
+            'confirmWith' => $this->confirmWith(),
+            'contention' => $this->contention instanceof Contention
+                ? ['evidence' => $this->contentionEvidence, 'status' => $this->contention->value]
+                : null,
             'evidence' => $this->evidence,
             'file' => $this->file(),
             'fix' => $this->fix(),
