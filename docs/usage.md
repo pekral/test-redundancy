@@ -146,8 +146,8 @@ so the report ranks the tests by the times of a normal run. It then runs the sui
 for the `redundancy` entries, and the times of that run are not in the report. The report says in `summary.durationsFrom`
 and in the line `Durations from` of the text report which run the times come from. A run of several test files splits into parallel groups; a run of one test file is one
 process. Both work for PHPUnit and Pest. The report records the wall time of the run, the sum of the times of the test
-cases, and the time of every test case (`--top=0`). It also marks which slow tests ran beside another process and which
-file holds the wall time, see [How `slow` marks contention and the wall time](reference.md#how-slow-marks-contention-and-the-wall-time).
+cases, and the time of every test case (`--top=0`). It also marks which slow `unclassified` tests started while another process was still
+running, and every file that needs more seconds in one process than the even share of the run, see [How `slow` marks contention and the wall time](reference.md#how-slow-marks-contention-and-the-wall-time).
 
 `slow` exits with `1` while a test case fails, because the time of a failed test is not reliable. It writes the
 durations of the test files to `.test-redundancy/durations.json` like `analyse`, and it never writes the baseline, so it
