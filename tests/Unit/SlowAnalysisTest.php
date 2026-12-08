@@ -7,6 +7,7 @@ use Pekral\TestRedundancy\Analysis\FileReport;
 use Pekral\TestRedundancy\Coverage\CoverageResult;
 use Pekral\TestRedundancy\Slow\Cause;
 use Pekral\TestRedundancy\Slow\Contention;
+use Pekral\TestRedundancy\Slow\DurationSource;
 use Pekral\TestRedundancy\Slow\SlowAnalysis;
 use Pekral\TestRedundancy\Slow\SlowFile;
 use Pekral\TestRedundancy\Slow\SlowReport;
@@ -39,8 +40,9 @@ function slowReport(
     int $top = 20,
     array $reports = [],
     array $groups = [],
+    DurationSource $source = DurationSource::Coverage,
 ): SlowReport {
-    return new SlowAnalysis($project, $threshold, $top)->report(new CoverageResult([], [], $seconds, [], $groups), $reports, 3.5);
+    return new SlowAnalysis($project, $threshold, $top)->report(new CoverageResult([], [], $seconds, [], $groups), $reports, 3.5, $source);
 }
 
 function slowTestOf(SlowReport $report, string $testCase): SlowTest
@@ -593,3 +595,9 @@ it('names a process that two tests reach in a function of tests/Pest.php through
     expect(slowTestOf($report, 'it works')->cause)->toBe(Cause::ExternalResource)
         ->and(slowTestOf($report, 'it also works')->cause)->toBe(Cause::ExternalResource);
 });
+
+it('carries the source of the durations into the report', function (DurationSource $source): void {
+    $report = slowReport(slowProject([]), ['tests/ATest.php :: it a' => 0.5], source: $source);
+
+    expect($report->durationsFrom)->toBe($source);
+})->with([DurationSource::Coverage, DurationSource::Plain]);

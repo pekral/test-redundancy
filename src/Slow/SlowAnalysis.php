@@ -24,7 +24,7 @@ final readonly class SlowAnalysis
     /**
      * @param list<\Pekral\TestRedundancy\Analysis\FileReport> $reports
      */
-    public function report(CoverageResult $run, array $reports, float $wallSeconds): SlowReport
+    public function report(CoverageResult $run, array $reports, float $wallSeconds, DurationSource $source): SlowReport
     {
         $ranked = $run->seconds;
         arsort($ranked);
@@ -46,6 +46,7 @@ final readonly class SlowAnalysis
             count($run->failedTests),
             count($run->passedOnRetry),
             $schedule->processes(),
+            $source,
         );
     }
 

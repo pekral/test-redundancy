@@ -70,3 +70,20 @@ it('fails when no test runner is installed', function (): void {
 
     removeDirectory($directory);
 });
+
+it('builds a command without the coverage driver and without a coverage file', function (): void {
+    $directory = projectWithBinaries('pest');
+    $runner = TestRunner::detect(Configuration::load($directory));
+
+    $command = $runner->command(['tests'], coverageFile: null, junitFile: 'junit.xml');
+
+    expect(fromRunner($command))->toBe([
+        'vendor/bin/pest',
+        'tests',
+        '--log-junit=junit.xml',
+        '--cache-directory=' . $runner->cacheDirectory(),
+    ])
+        ->and(array_filter($command, static fn (string $argument): bool => preg_match('/pcov|xdebug|coverage/', $argument) === 1))->toBe([]);
+
+    removeDirectory($directory);
+});

@@ -14,6 +14,7 @@ use Pekral\TestRedundancy\Coverage\CoverageRun;
 use Pekral\TestRedundancy\Coverage\TestRunner;
 use Pekral\TestRedundancy\Fingerprint\ContractFingerprints;
 use Pekral\TestRedundancy\Fingerprint\FingerprintCache;
+use Pekral\TestRedundancy\Slow\DurationSource;
 use Pekral\TestRedundancy\Slow\SlowAnalysis;
 use Pekral\TestRedundancy\Slow\SlowReport;
 use Pekral\TestRedundancy\Support\Git;
@@ -71,14 +72,15 @@ final readonly class TestRedundancy
     /**
      * @param list<string> $testFiles
      */
-    public function slow(array $testFiles, float $threshold, int $top): SlowReport
+    public function slow(array $testFiles, float $threshold, int $top, DurationSource $durations = DurationSource::Coverage): SlowReport
     {
         $startedAt = hrtime(as_number: true);
-        $run = $testFiles === [] ? CoverageResult::empty() : $this->coverageRun->run($testFiles);
+        $timed = $testFiles === [] ? CoverageResult::empty() : $this->coverageRun->run($testFiles, $durations === DurationSource::Coverage);
         $wallSeconds = (hrtime(as_number: true) - $startedAt) / 1e9;
-        $reports = $this->reportsOf($testFiles, $this->testsByFile($testFiles, $run->linesByTest), $run);
+        $covered = $durations === DurationSource::Plain && $testFiles !== [] ? $this->coverageRun->run($testFiles) : $timed;
+        $reports = $this->reportsOf($testFiles, $this->testsByFile($testFiles, $covered->linesByTest), $covered);
 
-        return new SlowAnalysis($this->configuration->projectRoot, $threshold, $top)->report($run, $reports, $wallSeconds);
+        return new SlowAnalysis($this->configuration->projectRoot, $threshold, $top)->report($timed, $reports, $wallSeconds, $durations);
     }
 
     /**

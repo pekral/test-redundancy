@@ -188,7 +188,8 @@ file, because there a single test case is compared with the test cases of other 
 | --- | --- |
 | `tests` | The slowest tests, ordered by `seconds`, at most `--top` of them (`0` lists all). Each has the fields below. |
 | `files` | The slowest test files by the sum of the times of their tests: `file`, `seconds`, `testCases`, `slowTests` and `fastestSeconds`, the time of the fastest test of the file. A file also carries `holdsWallTime`, `wallTimeEvidence` and `fix`, see below. |
-| `summary.wallSeconds` | The wall time of the run, including the overhead of the coverage driver and the retry run of the files with failed tests. |
+| `summary.durationsFrom` | The run that gave the times: `coverage` for a run with the coverage driver, so every time and the wall time include its overhead, or `plain` for a run without it (`--durations=plain`). The text report prints it as `Durations from`. |
+| `summary.wallSeconds` | The wall time of the run that gave the times, including the retry run of the files with failed tests. It includes the overhead of the coverage driver when `durationsFrom` is `coverage`. |
 | `summary.testSeconds` | The sum of the times of every test case. It is larger than `wallSeconds` when the groups run in parallel. |
 | `summary.threshold`, `summary.slowTests` | The threshold in seconds, and the number of tests at or above it, also those the list leaves out. |
 | `summary.testCases`, `summary.testFiles`, `summary.failedTests` | The test cases and files of the run, and the test cases that failed. |

@@ -64,6 +64,7 @@ final readonly class ReportPrinter
     public function printSlowText(SlowReport $report): void
     {
         $this->io->definitionList(
+            ['Durations from' => $report->durationsFrom->description()],
             ['Wall time' => sprintf('%.3f s', $report->wallSeconds)],
             ['Sum of test times' => sprintf('%.3f s', $report->testSeconds)],
             ['Processes' => $report->processes > 0 ? (string) $report->processes : 'unknown'],
