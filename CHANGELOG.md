@@ -11,8 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Tests that swap two calls between argument positions are reported as `review` (#216).
 - Dataset rows that swap their values between two statements that call the same method are reported as `review`
   instead of `delete` (#217).
-- A static call of a class of the project whose method name starts with `assert`, such as `Validator::assertFields($answer)`,
-  is no longer read as a test assertion. A dataset row that omits an array key its sibling row sets is `keep` with the
+- A static call of a class that the `autoload` section of `composer.json` declares, whose method name starts with `assert`,
+  such as `Validator::assertFields($answer)`, is no longer read as a test assertion. A static `assert*` call of any other
+  class, such as a facade fake, stays an assertion. A dataset row that omits an array key its sibling row sets is `keep` with the
   key in `coveringDiffersBy` instead of `delete` (#215).
 
 ### Changed

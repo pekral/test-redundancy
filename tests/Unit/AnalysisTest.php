@@ -53,12 +53,18 @@ function sharedRow(array $coveredBy, ?array $differsBy, array $coveringDifferenc
 
 /**
  * @param array<string, list<string>> $linesByTest
+ * @param array<string, string> $files
  */
-function analyzeTokenTest(string $source, array $linesByTest): FileReport
+function analyzeTokenTest(string $source, array $linesByTest, array $files = []): FileReport
 {
     $project = temporaryDirectory();
     mkdir($project . '/tests');
     file_put_contents($project . '/tests/TokenTest.php', $source);
+
+    foreach ($files as $path => $contents) {
+        is_dir(dirname($project . '/' . $path)) || mkdir(dirname($project . '/' . $path));
+        file_put_contents($project . '/' . $path, $contents);
+    }
 
     $coverage = [];
 
@@ -1257,6 +1263,8 @@ it('decides on a dataset row that omits an array key its covering row sets', fun
         fn (): FileReport => analyzeTokenTest(
             source: <<<'PHP'
                 <?php
+                use Repro\Validator;
+
                 it('rejects an answer with a missing or wrongly typed field', function (array $answer): void {
                     expect(fn () => Validator::assertFields($answer))->toThrow(RuntimeException::class);
                 })->with([
@@ -1268,11 +1276,15 @@ it('decides on a dataset row that omits an array key its covering row sets', fun
                 'it rejects an answer with a missing or wrongly typed field › dims absent' => ['src/Validator.php:11'],
                 'it rejects an answer with a missing or wrongly typed field › dims are text' => ['src/Validator.php:11'],
             ],
+            files: [
+                'composer.json' => '{"autoload": {"psr-4": {"Repro\\\\": "src/"}}}',
+                'src/Validator.php' => "<?php\nnamespace Repro;\nfinal class Validator\n{\n}\n",
+            ],
         ),
         'it rejects an answer with a missing or wrongly typed field › dims absent',
         [
-            'in:call:Validator::assertFields#0/key:value:\'dims\'',
-            'in:call:Validator::assertFields#0/value:\'dims\'/value:\'x\'',
+            'in:call:\\Repro\\Validator::assertFields#0/key:value:\'dims\'',
+            'in:call:\\Repro\\Validator::assertFields#0/value:\'dims\'/value:\'x\'',
         ],
         'keep',
     ],
