@@ -40,6 +40,7 @@ it('reports the failed tests as an open point and the summary of the run', funct
         testFiles: 1,
         slowTests: 1,
         failedTests: 2,
+        passedOnRetry: 0,
     );
 
     $json = decodedJson(Json::encode($report, pretty: false));

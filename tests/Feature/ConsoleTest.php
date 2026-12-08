@@ -811,6 +811,67 @@ it('lists the tests that fail in the slow report and exits with 1 (#232)', funct
         );
 });
 
+/**
+ * @return string a PHPUnit project with two test files, so the suite runs in two parallel groups
+ */
+function phpunitProjectWithTwoTestFiles(): string
+{
+    $project = temporaryDirectory();
+    new Filesystem()->mirror(fixturePath('phpunit'), $project);
+    file_put_contents($project . '/test-redundancy.json', (string) json_encode([
+        'runner' => dirname(__DIR__, 2) . '/vendor/bin/phpunit',
+        'source' => ['src'],
+    ]));
+    file_put_contents($project . '/tests/OtherGreeterTest.php', strtr(
+        (string) file_get_contents($project . '/tests/GreeterTest.php'),
+        ['final class GreeterTest' => 'final class OtherGreeterTest'],
+    ));
+
+    return $project;
+}
+
+it('ranks every test of a PHPUnit suite whose two test files run in parallel groups (#232)', function (): void {
+    $project = phpunitProjectWithTwoTestFiles();
+    $tester = command($project, 'slow');
+
+    $tester->execute(['paths' => ['tests'], '--threshold' => '0', '--processes' => '2']);
+    $report = decodedJson($tester->getDisplay());
+    $tests = (array) valueAt($report, 'tests');
+    $seconds = array_column($tests, 'seconds');
+    $ranked = $seconds;
+    rsort($ranked);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and(valueAt($report, 'summary.testFiles'))->toBe(2)
+        ->and(valueAt($report, 'summary.testCases'))->toBe(8)
+        ->and(valueAt($report, 'summary.failedTests'))->toBe(0)
+        ->and(valueAt($report, 'summary.testSeconds'))->toBeGreaterThan(0)
+        ->and($tests)->toHaveCount(8)
+        ->and(array_values(array_unique(array_map(
+            static fn (mixed $test): string => is_array($test) && is_string($test['file']) ? $test['file'] : '',
+            $tests,
+        ))))->toEqualCanonicalizing(['tests/GreeterTest.php', 'tests/OtherGreeterTest.php'])
+        ->and($seconds)->toBe($ranked);
+
+    removeDirectory($project);
+});
+
+it('reports a test that passed only on the retry as an open point of the slow report (#232)', function (): void {
+    $project = flakyTestProject('expect((new Calculator())->add(1, 1))->toBe(2);');
+    $tester = command($project, 'slow');
+
+    $tester->execute(['paths' => ['tests']]);
+    $report = decodedJson($tester->getDisplay());
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and(valueAt($report, 'summary.failedTests'))->toBe(0)
+        ->and((array) valueAt($report, 'openPoints'))->toContain(
+            '1 tests failed and passed on a retry. The wall time includes the retry run and their durations come from it.',
+        );
+
+    removeDirectory($project);
+});
+
 it('runs nothing when no test file is found for the slow report (#232)', function (): void {
     $project = gitRepository();
     mkdir($project . '/tests');
