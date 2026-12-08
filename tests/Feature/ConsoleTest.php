@@ -27,6 +27,20 @@ it('prints the JSON report for an agent by default', function (): void {
         ->and(array_column((array) valueAt($report, 'files.0.candidates'), 'action'))->toContain('delete');
 });
 
+it('writes no coverage report of phpunit.xml into the project in a run with coverage (#255)', function (string $name, array $input): void {
+    $project = coverageReportProject();
+    $tester = command($project, $name);
+
+    $tester->execute($input);
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and($project . '/clover-from-xml.xml')->not->toBeFile()
+        ->and($project . '/html-from-xml')->not->toBeDirectory();
+})->with([
+    'analyse' => ['analyse', ['paths' => ['tests']]],
+    'slow' => ['slow', ['paths' => ['tests'], '--threshold' => '0']],
+]);
+
 it('prints a text report for people', function (): void {
     $tester = command(fixturePath('pest'), 'analyse');
 
