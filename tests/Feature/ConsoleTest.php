@@ -7,6 +7,9 @@ use Pekral\TestRedundancy\Analysis\Candidate;
 use Pekral\TestRedundancy\Analysis\FileReport;
 use Pekral\TestRedundancy\Console\Application;
 use Pekral\TestRedundancy\Console\ReportPrinter;
+use Pekral\TestRedundancy\Slow\Cause;
+use Pekral\TestRedundancy\Slow\SlowReport;
+use Pekral\TestRedundancy\Slow\SlowTest;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
@@ -321,3 +324,37 @@ it('names why differsBy is unknown in the text report the way the first step doe
     'unparsed test' => [false, 'unknown (the test could not be parsed)'],
     'unresolved dataset row' => [true, 'unknown (a dataset row could not be resolved by static analysis)'],
 ]);
+
+it('prints the other matching causes and the cause order of a slow test in the text report (#238)', function (): void {
+    $output = new BufferedOutput();
+    $test = new SlowTest(
+        'tests/FooTest.php :: it works',
+        3.0,
+        slow: true,
+        cause: Cause::SingleRecordWrites,
+        evidence: ['test body, line 8: a record write runs once for each pass of a loop'],
+        alsoMatched: [Cause::Network, Cause::RealWait],
+        causeOrder: 'The run does not time a single cause.',
+    );
+    $report = new SlowReport([$test], [], 1.0, 3.5, 3.0, 1, 1, 1, 0, 0);
+
+    new ReportPrinter(new SymfonyStyle(new ArrayInput([]), $output))->printSlowText($report);
+
+    expect($output->fetch())->toContain('cause: single-record-writes')
+        ->toContain('also matched: network, real-wait')
+        ->toContain('cause order: The run does not time a single cause.');
+});
+
+it('prints no also matched line and no cause order for a slow test with one cause in the text report (#238)', function (): void {
+    $output = new BufferedOutput();
+    $test = new SlowTest('tests/FooTest.php :: it works', 3.0, slow: true, cause: Cause::RealWait, evidence: ['test body, line 8: usleep()']);
+    $report = new SlowReport([$test], [], 1.0, 3.5, 3.0, 1, 1, 1, 0, 0);
+
+    new ReportPrinter(new SymfonyStyle(new ArrayInput([]), $output))->printSlowText($report);
+
+    $text = $output->fetch();
+
+    expect($text)->toContain('cause: real-wait')
+        ->and($text)->not->toContain('also matched')
+        ->and($text)->not->toContain('cause order');
+});

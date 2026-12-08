@@ -596,7 +596,7 @@ test lacks.
 the test and the hook that runs before every test: `setUp()` of the PHPUnit class, or a top-level `beforeEach()` of the
 Pest file. A `beforeEach()` inside a `describe()` block, a trait, a base test case and `tests/Pest.php` are not read, so
 a cost that lives there stays `unclassified`. The causes are checked in this order, and the first one found is the
-`cause`:
+`cause`, unless the run proves that another cause costs more (see [Which cause is the first](#which-cause-is-the-first)):
 
 | Order | Cause | The tool finds | Where |
 | --- | --- | --- | --- |
@@ -618,6 +618,18 @@ redundancy analysis of the same run, whatever the cause, and its `recommendation
 marks `delete` gets `Delete the test`. A test it marks `merge-into-dataset`, `review-dataset-row` or `review` gets
 `Do not delete the test yet` and the steps of the analysis. A test marked `keep` asserts a rejection no other test
 asserts, and has no `redundancy` entry.
+
+### Which cause is the first
+
+The run times a test case, never a single call, so it cannot show how much one cause costs. It shows one thing: the
+split between the cost that every test of the file pays and the cost that only this test pays. A hook, a trait in
+`uses()` and a `DatabaseMigrations` reset run for every test, so they cost at most the time of the fastest test of the
+file. The rest of the time of the slow test, at least its time minus the time of the fastest test, comes from its own
+body. When the file has at least two test cases and the fastest test takes less than half of the time of the slow test,
+the part that only this test pays costs more than the shared part. Then the causes found in the test body rank before the
+causes found in the hook or the trait, and each part keeps the fixed order above. In every other case the fixed order
+applies: the file has one test case, the fastest test takes half of the time or more, or all matching causes sit in the
+same part. `causeOrder` says which of the two happened, and `alsoMatched` lists the other matching causes.
 
 ## How it works
 

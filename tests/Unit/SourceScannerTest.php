@@ -183,3 +183,16 @@ it('returns nothing for a file that is missing or does not parse', function (): 
     expect(SourceScanner::scan(temporaryDirectory() . '/MissingTest.php'))->toBe([])
         ->and(SourceScanner::scan($file))->toBe([]);
 });
+
+it('marks the findings of the hook and the trait as paid by every test, the findings of the body as paid by one (#238)', function (): void {
+    $source = "uses(DatabaseMigrations::class);\n\nbeforeEach(function (): void {\n    gethostbyname('example.com');\n});\n\n"
+        . "it('works', function (): void {\n    usleep(1000);\n});\n";
+
+    $findings = scanSource($source)['it works'] ?? [];
+
+    expect(array_map(static fn (Finding $finding): array => [$finding->cause, $finding->shared], $findings))->toBe([
+        [Cause::StorageReset, true],
+        [Cause::RealWait, false],
+        [Cause::Network, true],
+    ]);
+});
