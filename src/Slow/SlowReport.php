@@ -13,8 +13,9 @@ final readonly class SlowReport implements JsonSerializable
         'Goal: a lower wall time with the same tests, the same result and the same covered lines. '
         . 'Start at the top: tests are ordered by seconds, files by the sum of their seconds.',
         'A test with slow: true took at least summary.threshold seconds. Each carries one cause, the evidence for it, '
-        . 'a fix and the step in confirmWith that confirms the cause. alsoMatched lists causes found in the same test that rank lower, '
-        . 'and causeOrder says whether the run proved the ranking or the fixed order applied.',
+        . 'a fix and the step in confirmWith that confirms the cause. '
+        . 'alsoMatched lists causes found in the same test that follow in the fixed order, and causeOrder '
+        . 'says that the run does not time a single cause, so it cannot show which of them costs more.',
         'unclassified means the tool cannot prove a cause. Never guess one: settle it with the step in confirmWith.',
         'redundancy is not a cause. It says that other tests cover the lines of the test, whatever its cause, '
         . 'and its recommendation says what to do about it.',

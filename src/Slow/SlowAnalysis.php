@@ -14,12 +14,6 @@ final readonly class SlowAnalysis
 
     private const float SHARED_COST_RATIO = 0.5;
 
-    private const string RANKED_ORDER = 'The run shows that the part of this test that the other tests of the file do not pay '
-        . 'costs at least %.3f s, '
-        . 'and that the part every test of the file pays costs at most %.3f s, the time of the fastest test of the file. '
-        . 'So the causes in the test body rank before the causes in the hook or the trait. '
-        . 'Causes in the same part keep the fixed order, because the run does not time a single cause.';
-
     private const string FIXED_ORDER = 'The run does not time a single cause, so it cannot show which matching cause costs more. '
         . 'The cause is the first in the fixed order, and the other matching causes follow in that order.';
 
@@ -124,11 +118,7 @@ final readonly class SlowAnalysis
     private function classified(SlowTest $measured, SlowFile $file, ?Candidate $candidate, array $scan): SlowTest
     {
         $findings = $this->applicable($scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [], $measured->seconds, $file);
-        $matched = $this->causesOf($findings);
-        $own = $this->causesOf(array_values(array_filter($findings, static fn (Finding $finding): bool => !$finding->shared)));
-        $paidByEveryTest = array_values(array_filter($matched, static fn (Cause $cause): bool => !in_array($cause, $own, strict: true)));
-        $isRanked = $this->provesOwnCostHigher($measured->seconds, $file) && $own !== [] && $paidByEveryTest !== [];
-        $causes = $isRanked ? [...$own, ...$paidByEveryTest] : $matched;
+        $causes = $this->causesOf($findings);
         $cause = $causes[0] ?? Cause::Unclassified;
 
         return new SlowTest(
@@ -138,28 +128,14 @@ final readonly class SlowAnalysis
             cause: $cause,
             evidence: $this->evidenceOf($cause, $findings, $file),
             alsoMatched: array_slice($causes, 1),
-            causeOrder: $this->causeOrder(count($causes), $isRanked, $measured->seconds, $file),
+            causeOrder: count($causes) > 1 ? self::FIXED_ORDER : null,
             redundancy: $candidate,
         );
-    }
-
-    private function causeOrder(int $matched, bool $isRanked, float $seconds, SlowFile $file): ?string
-    {
-        return match (true) {
-            $matched < 2 => null,
-            $isRanked => sprintf(self::RANKED_ORDER, $seconds - $file->fastest, $file->fastest),
-            default => self::FIXED_ORDER,
-        };
     }
 
     private function paysSharedCost(float $seconds, SlowFile $file): bool
     {
         return $file->testCases >= 2 && $file->fastest >= self::SHARED_COST_RATIO * $seconds;
-    }
-
-    private function provesOwnCostHigher(float $seconds, SlowFile $file): bool
-    {
-        return $file->testCases >= 2 && !$this->paysSharedCost($seconds, $file);
     }
 
     /**

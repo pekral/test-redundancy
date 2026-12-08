@@ -98,7 +98,7 @@ final class SourceScanner
                         'file, line %d: %s migrates the database again before every test; RefreshDatabase migrates once per run.',
                         $node->getStartLine(),
                         self::RESET_TRAIT,
-                    ), shared: true);
+                    ));
                 }
             }
         }
@@ -116,7 +116,7 @@ final class SourceScanner
 
         foreach (new NodeFinder()->find($nodes, static fn (): bool => true) as $node) {
             foreach (self::describe($node, $inHook) as $finding) {
-                $evidence[$finding->evidence] = new Finding($finding->cause, $where . ', ' . $finding->evidence, $inHook);
+                $evidence[$finding->evidence] = new Finding($finding->cause, $where . ', ' . $finding->evidence);
             }
         }
 

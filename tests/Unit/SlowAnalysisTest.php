@@ -135,26 +135,6 @@ function hookAndBodySource(): string
         . "it('is fast', function (): void {\n    expect(1)->toBe(1);\n});\n";
 }
 
-it('names the cause of the test body before the cause of the hook when the run shows that the test costs more than the hook (#238)', function (): void {
-    $project = slowProject(['SampleTest.php' => hookAndBodySource()]);
-
-    $test = slowTestOf(
-        slowReport($project, ['tests/SampleTest.php :: it works' => 3.0, 'tests/SampleTest.php :: it is fast' => 0.5]),
-        'it works',
-    );
-
-    expect($test->cause)->toBe(Cause::SingleRecordWrites)
-        ->and($test->alsoMatched)->toBe([Cause::Network])
-        ->and($test->evidence)->toHaveCount(1)
-        ->and($test->causeOrder)->toBe(
-            'The run shows that the part of this test that the other tests of the file do not pay costs at least 2.500 s, '
-            . 'and that the part every test of the file pays costs at most 0.500 s, the time of the fastest test of the file. '
-            . 'So the causes in the test body rank before the causes in the hook or the trait. '
-            . 'Causes in the same part keep the fixed order, because the run does not time a single cause.',
-        )
-        ->and($test->jsonSerialize()['causeOrder'])->toBe($test->causeOrder);
-});
-
 const FIXED_ORDER_SENTENCE = 'The run does not time a single cause, so it cannot show which matching cause costs more. '
     . 'The cause is the first in the fixed order, and the other matching causes follow in that order.';
 
@@ -183,7 +163,14 @@ it('keeps the fixed order and says so when the run cannot show which matching ca
         . "it('is fast', function (): void {\n    expect(1)->toBe(1);\n});\n",
         0.5,
     ],
-    'the fastest test takes half of the time of the slow test' => [hookAndBodySource(), 1.5],
+    'the cause of the hook and the cause of the body, the fastest test takes a sixth of the time of the slow test' => [
+        hookAndBodySource(),
+        0.5,
+    ],
+    'the cause of the hook and the cause of the body, the fastest test takes half of the time of the slow test' => [
+        hookAndBodySource(),
+        1.5,
+    ],
 ]);
 
 it('keeps the fixed order and says so for a file with one test case (#238)', function (): void {
