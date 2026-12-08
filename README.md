@@ -74,28 +74,15 @@ Without a path, `analyse` takes the test files the branch changes against `origi
 
 ## Slow tests
 
-`slow` runs the whole suite once with per-test coverage, runs the files with failed tests again, and reads the time of every test from the JUnit log of the runner.
-It works for PHPUnit and Pest. A run of several test files splits into parallel groups, and a run of one test file is
-one process. The report lists the slowest tests and files, marks each test that takes at least the threshold, and gives
-each slow test one cause, the evidence for it, a fix and the step that confirms it. A slow test that other tests cover
-also carries a separate `redundancy` entry: redundancy says nothing about the cause of the time.
-The run times a test, never a single cause. When several causes match one test, the report therefore keeps the fixed order
-below, says so in `causeOrder`, and lists the other matching causes as `alsoMatched`, in JSON and in the text report.
-A slow test with no proven cause that ran while another process ran carries `contention: affected`, and the report
-proposes no fix of its body, because the run has no time of the test alone. The file that needs more seconds in one
-process than the even share of the run carries `holdsWallTime`, and the report proposes splitting it. Both markers are in
-the JSON and in the text report.
-
-By default every time includes the overhead of the coverage driver. `--durations=plain` takes the times and the wall time
-from a run without the coverage driver, so the report ranks the tests by the times of a normal run. The `redundancy`
-entries then come from a second run with per-test coverage. `summary.durationsFrom` in the JSON and `Durations from` in the
-text report name the run the times come from.
-
 ```bash
 vendor/bin/test-redundancy slow --format=text
 vendor/bin/test-redundancy slow tests/Feature --threshold=0.5 --top=50
 vendor/bin/test-redundancy slow --durations=plain
 ```
+
+`slow` runs the suite once, reads the time of every test from the JUnit log, and lists the slowest tests and files. Each
+test at or above `--threshold` (default `1` second) gets one proven cause, the evidence, a fix that keeps every
+assertion, and the step that confirms it. It reads the test file and the functions of `tests/Pest.php` the test calls.
 
 | Cause | The tool proves it from |
 | --- | --- |
@@ -107,12 +94,10 @@ vendor/bin/test-redundancy slow --durations=plain
 | `external-resource` | a connection, a process or a folder created in `setUp()` or `beforeEach()`, or a process started in a function of `tests/Pest.php`, and the same shared cost |
 | `unclassified` | nothing: the tool never guesses, and `confirmWith` names the step that settles it |
 
-No fix changes an assertion. A test is never deleted unless the action of its `redundancy` entry is `delete`; any other
-action keeps the recommendation not to delete the test before a review.
-The tool also follows a call of a test, or of its `beforeEach()` hook, to a function declared in `tests/Pest.php` and
-proves the cost there, such as a process that a helper starts. A function it cannot read stays `unclassified`, and an open
-point says so.
-The tool reports and proposes; it never edits your tests. See [Finding slow tests](docs/usage.md#finding-slow-tests) and
+The report also marks a slow test that ran beside another process (`contention`) and the file that holds the wall time
+of the parallel run (`holdsWallTime`), and lists redundancy apart from the cause. By default every time includes the
+overhead of the coverage driver; `--durations=plain` takes the times from a run without it. The tool reports and
+proposes; it never edits your tests. See [Finding slow tests](docs/usage.md#finding-slow-tests) and
 [The slow report](docs/report.md#the-slow-report).
 
 ## What it does
