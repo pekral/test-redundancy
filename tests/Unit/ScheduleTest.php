@@ -28,11 +28,9 @@ it('counts the other processes that still run when a test starts, from the order
     $schedule = twoProcessSchedule();
 
     expect($schedule->processes())->toBe(2)
-        ->and($schedule->startOf('tests/ATest.php :: it first'))->toBe(0.0)
-        ->and($schedule->startOf('tests/ATest.php :: it second'))->toBe(3.0)
-        ->and($schedule->runningWith('tests/ATest.php :: it first'))->toBe(1)
-        ->and($schedule->runningWith('tests/ATest.php :: it second'))->toBe(0)
-        ->and($schedule->runningWith('tests/BTest.php :: it only'))->toBe(1);
+        ->and($schedule->evidenceOf('tests/ATest.php :: it first')[0])->toBe('other processes running when the test started, 0.000 s into its process: 1 of 1')
+        ->and($schedule->evidenceOf('tests/ATest.php :: it second')[0])->toBe('no other process was running when the test started, 3.000 s into its process')
+        ->and($schedule->evidenceOf('tests/BTest.php :: it only')[0])->toBe('other processes running when the test started, 0.000 s into its process: 1 of 1');
 });
 
 it('proves contention only while another process runs and proves its absence in the tail of the longest process (#242)', function (): void {
@@ -42,7 +40,7 @@ it('proves contention only while another process runs and proves its absence in 
         ->and($schedule->contentionOf('tests/ATest.php :: it second'))->toBe(Contention::Alone)
         ->and($schedule->evidenceOf('tests/ATest.php :: it first'))->toBe([
             'other processes running when the test started, 0.000 s into its process: 1 of 1',
-            'the run has no time of the test alone, so it cannot show how many of its seconds are contention',
+            'the run has no time of the test alone, so it cannot prove that the other processes slowed the test, or by how many seconds',
         ])
         ->and($schedule->evidenceOf('tests/ATest.php :: it second'))->toBe([
             'no other process was running when the test started, 3.000 s into its process',
@@ -53,7 +51,6 @@ it('cannot prove contention for a test the schedule does not list or for a run w
     Schedule $schedule,
 ): void {
     expect($schedule->contentionOf('tests/ATest.php :: it first'))->toBe(Contention::Unproven)
-        ->and($schedule->runningWith('tests/ATest.php :: it first'))->toBeNull()
         ->and($schedule->evidenceOf('tests/ATest.php :: it first'))->toBe([
             'the run recorded no schedule of its processes for the test, so it cannot prove whether other tests ran at the same time',
         ]);

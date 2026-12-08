@@ -348,7 +348,7 @@ it('marks a slow test with no proven cause that ran beside another process as af
         ->and($test->contention)->toBe(Contention::Affected)
         ->and($test->contentionEvidence)->toBe([
             'other processes running when the test started, 0.000 s into its process: 1 of 1',
-            'the run has no time of the test alone, so it cannot show how many of its seconds are contention',
+            'the run has no time of the test alone, so it cannot prove that the other processes slowed the test, or by how many seconds',
         ])
         ->and($test->fix())->toStartWith('No fix of the test body is proposed')
         ->and($test->confirmWith())->toStartWith('Run the test alone')

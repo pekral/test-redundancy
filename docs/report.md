@@ -215,7 +215,7 @@ Each entry of `tests`:
 
 | Status | Meaning |
 | --- | --- |
-| `affected` | The schedule of the run shows that at least one other process was still running when the test started. The run has no time of the test alone, so it cannot show how many of the seconds are contention. The report proposes no fix of the test body, and `confirmWith` says to run the test alone. |
+| `affected` | The schedule of the run shows that at least one other process was still running when the test started. The run has no time of the test alone, so it cannot prove that the other processes slowed the test, or by how many seconds. The report proposes no fix of the test body, and `confirmWith` says to run the test alone. |
 | `alone` | The schedule shows that no other process was running when the test started, so contention does not explain the seconds. `fix` and `confirmWith` stay those of `unclassified`. |
 | `unproven` | The run recorded no schedule for the test, so it cannot prove whether other tests ran at the same time. `fix` and `confirmWith` stay those of `unclassified`. |
 

@@ -71,7 +71,8 @@ it('reports the failed tests as an open point and the summary of the run', funct
         ->and(valueAt($json, 'tests.0.evidence'))->toBe(['test body, line 1: usleep()'])
         ->and(valueAt($json, 'tests.0.redundancy'))->toBeNull()
         ->and(valueAt($json, 'tool'))->toBe('pekral/test-redundancy')
-        ->and((array) valueAt($json, 'workflow'))->not->toBe([]);
+        ->and((array) valueAt($json, 'workflow'))->not->toBe([])
+        ->and(implode(' ', (array) valueAt($json, 'workflow')))->toContain('cannot prove');
 });
 
 it('carries the contention marker of a test and the wall time marker of a file in the JSON report (#242)', function (): void {
