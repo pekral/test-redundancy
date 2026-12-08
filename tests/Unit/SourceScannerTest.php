@@ -205,6 +205,17 @@ function helperTestSource(string $call = 'prepare();'): string
     return "it('works', function (): void {\n    {$call}\n});\n";
 }
 
+function sevenLevelChain(): string
+{
+    $pest = '';
+
+    foreach (range(1, 7) as $level) {
+        $pest .= sprintf("function level%d(): void\n{\n    %s\n}\n\n", $level, $level < 7 ? 'level' . ($level + 1) . '();' : 'shell_exec(\'git init\');');
+    }
+
+    return $pest;
+}
+
 it('follows the call of a test into a function of tests/Pest.php and names the cost the function proves (#241)', function (
     string $statement,
     string $cause,
@@ -293,13 +304,7 @@ it('marks a function of tests/Pest.php as not read when it calls through a varia
 ]);
 
 it('marks a function as not read when the calls nest deeper than five functions of tests/Pest.php (#241)', function (): void {
-    $pest = '';
-
-    foreach (range(1, 7) as $level) {
-        $pest .= sprintf("function level%d(): void\n{\n    %s\n}\n\n", $level, $level < 7 ? 'level' . ($level + 1) . '();' : 'shell_exec(\'git init\');');
-    }
-
-    $findings = scanSource(helperTestSource('level1();'), $pest)['it works'] ?? [];
+    $findings = scanSource(helperTestSource('level1();'), sevenLevelChain())['it works'] ?? [];
 
     expect($findings)->toHaveCount(1)
         ->and($findings[0]->cause)->toBe(Cause::Unclassified)
@@ -322,26 +327,31 @@ it('reads a function of tests/Pest.php once for a test that reaches it through t
         ->and($findings[0]->evidence)->toBe('test body, line 6: prepare() → left() → wait() in tests/Pest.php, line 23: usleep() waits for real time');
 });
 
-it('reads a function of tests/Pest.php once when the test calls it after a function that already reached it (#241)', function (): void {
+it('reads a function of tests/Pest.php once, at the shortest path, when the test also calls a function that reaches it (#241)', function (): void {
     $pest = "function prepare(): void\n{\n    wait();\n}\n\nfunction wait(): void\n{\n    usleep(1);\n}\n";
 
     $findings = scanSource(helperTestSource("prepare();\n    wait();"), $pest)['it works'] ?? [];
 
     expect($findings)->toHaveCount(1)
-        ->and($findings[0]->evidence)->toBe('test body, line 6: prepare() → wait() in tests/Pest.php, line 12: usleep() waits for real time');
+        ->and($findings[0]->evidence)->toBe('test body, line 7: wait() in tests/Pest.php, line 12: usleep() waits for real time');
 });
 
-it('reads a function of tests/Pest.php that a deeper path cut off when the test calls it directly (#241)', function (): void {
-    $pest = '';
+it('does not mark a function of tests/Pest.php as too deep when the test calls it directly (#241)', function (): void {
+    $findings = scanSource(helperTestSource("level1();\n    level6();"), sevenLevelChain())['it works'] ?? [];
 
-    foreach (range(1, 7) as $level) {
-        $pest .= sprintf("function level%d(): void\n{\n    %s\n}\n\n", $level, $level < 7 ? 'level' . ($level + 1) . '();' : 'shell_exec(\'git init\');');
-    }
-
-    $findings = scanSource(helperTestSource("level1();\n    level6();"), $pest)['it works'] ?? [];
-
-    expect(causesOf($findings))->toBe(['unclassified', 'external-resource']);
+    expect(causesOf($findings))->toBe(['external-resource']);
 });
+
+it('reads a function of tests/Pest.php at the shortest path whatever the order of the calls in the test (#241)', function (string $calls): void {
+    $findings = scanSource(helperTestSource($calls), sevenLevelChain())['it works'] ?? [];
+
+    expect(causesOf($findings))->toBe(['external-resource'])
+        ->and($findings)->toHaveCount(1)
+        ->and($findings[0]->evidence)->toContain('level5() → level6() → level7() in tests/Pest.php, line 37: shell_exec() starts a process');
+})->with([
+    'the deep call first' => ["level1();\n    level5();"],
+    'the direct call first' => ["level5();\n    level1();"],
+]);
 
 it('keeps both the cost and the unread call of a function of tests/Pest.php (#241)', function (): void {
     $findings = scanSource(helperTestSource(), "function prepare(): void\n{\n    shell_exec('git init');\n    \$build();\n}\n")['it works'] ?? [];

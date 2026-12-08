@@ -223,7 +223,7 @@ final readonly class SlowAnalysis
 
     private function withoutCallSite(string $evidence): string
     {
-        return preg_replace('~^[^,]+, line \d+: ~', '', $evidence) ?? $evidence;
+        return preg_replace('~^[^,]+, line \d+: (?:[^,]* in tests/Pest\.php, )?~', '', $evidence) ?? $evidence;
     }
 
     /**

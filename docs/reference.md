@@ -610,9 +610,10 @@ declares, and from that function to the other functions of the file, at most fiv
 | 6 | `external-resource` | `new PDO`, `new Redis`, `new Memcached`, `new mysqli`, `new Process`; `proc_open()`, `popen()`, `shell_exec()`, `exec()`, `passthru()`, `system()`, `mkdir()`, `tempnam()`, `tmpfile()`; in a function of `tests/Pest.php` only `new Process` and the process functions | hook, function of `tests/Pest.php` |
 
 A hook runs for every test of the file, and a function of `tests/Pest.php` that a test calls is a cost of the whole file
-only when every test of the file reaches the same finding in that function. So `heavy-setup` and `external-resource` need
+only when every test of the file reaches the same statement in `tests/Pest.php`. So `heavy-setup` and `external-resource` need
 one more proof from the run: the file has at least two test cases, its fastest test takes at least half of the time of the
-slow test, and every test of the file carries the same finding. Then every test of the file pays the cost, and the evidence
+slow test, and every test of the file reaches the same statement: the same finding in a hook, or the same statement of
+`tests/Pest.php`, whatever functions lead to it. Then every test of the file pays the cost, and the evidence
 names the time of the fastest test. A slow test with no proof stays `unclassified`.
 
 Redundancy is not a cause, because a test that other tests cover is not slow for that reason. The `cause` comes only from
@@ -627,8 +628,10 @@ asserts, and has no `redundancy` entry.
 A test often pays its cost in a function that `tests/Pest.php` declares, such as a function that starts `git` to
 prepare a repository. `slow` reads `tests/Pest.php` with `nikic/php-parser`, as it reads the test file, and finds every
 function the file declares. For each call of such a function in the test body or in the hook, it reads the body of the
-function and the functions that body calls, at most five functions deep. A function is read once for the body of a test and once for its hook, so a function that two paths reach, a function
-that calls itself, or two functions that call each other, add nothing the second time. The evidence names the call in the
+function and the functions that body calls, at most five functions deep. It reads the functions breadth first, so the
+evidence names the shortest path to a function, and the order of the calls in the test changes nothing. A function is read
+once for the body of a test and once for its hook, so a function that two paths reach, a function that calls itself, or
+two functions that call each other, add nothing the second time. The evidence names the call in the
 test, the path of functions and the line in `tests/Pest.php`, for example
 `test body, line 8: preparedRepository() → gitRepository() in tests/Pest.php, line 55: new Process() starts a process`.
 
@@ -639,7 +642,7 @@ which needs the same shared cost as in a hook. A construction of another class a
 The tool matches a call by the name of the function only: a method, a static call and a call of a namespaced function
 are not followed. It never runs, includes or evaluates `tests/Pest.php`. It cannot read a call that goes through a
 variable, `call_user_func()` or `call_user_func_array()`, an `include`, a `require` or an `eval`, or a call that nests
-deeper than five functions. Such a call stays an open point: the slow test keeps the cause `unclassified`, its
+deeper than five functions on its shortest path. Such a call stays an open point: the slow test keeps the cause `unclassified`, its
 `evidence` names the call, and `openPoints` says that the report cannot read the function. A function that another
 file declares, a trait and a base test case are still not read.
 

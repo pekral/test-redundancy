@@ -143,45 +143,62 @@ final class SourceScanner
      */
     private static function calledHelpers(array $nodes, SharedHelpers $helpers): array
     {
-        $first = [];
+        $level = [];
 
         foreach (new NodeFinder()->findInstanceOf($nodes, FuncCall::class) as $call) {
             $helper = self::helperOf($call, $helpers);
 
             if ($helper instanceof Function_) {
-                $first[$helper->name->toLowerString()] ??= [$call, $helper];
+                $level[$helper->name->toLowerString()] ??= [$call->getStartLine(), $helper, []];
             }
         }
 
+        return self::inLevel(array_values($level), $helpers, new ArrayObject(array_fill_keys(array_keys($level), true)));
+    }
+
+    /**
+     * @param list<array{int, \PhpParser\Node\Stmt\Function_, list<string>}> $level
+     * @param \ArrayObject<string, bool> $read
+     * @return list<\Pekral\TestRedundancy\Slow\Finding>
+     */
+    private static function inLevel(array $level, SharedHelpers $helpers, ArrayObject $read): array
+    {
         $findings = [];
-        $read = new ArrayObject();
+        $next = [];
 
-        foreach ($first as [$call, $helper]) {
-            if ($read->offsetExists($helper->name->toLowerString())) {
-                continue;
+        foreach ($level as [$line, $helper, $path]) {
+            $path = [...$path, $helper->name->toString() . '()'];
+
+            foreach (self::inHelper($helper, $helpers, $path, $read) as $finding) {
+                $findings[] = new Finding($finding->cause, sprintf('line %d: %s', $line, $finding->evidence));
             }
 
-            foreach (self::inHelper($helper, $helpers, [], $read) as $finding) {
-                $findings[] = new Finding($finding->cause, sprintf('line %d: %s', $call->getStartLine(), $finding->evidence));
+            foreach (self::unreadCallees($helper, $helpers, $path, $read) as $callee) {
+                $read[$callee->name->toLowerString()] = true;
+                $next[] = [$line, $callee, $path];
             }
         }
 
-        return $findings;
+        return $next === [] ? $findings : [...$findings, ...self::inLevel($next, $helpers, $read)];
     }
 
     /**
      * @param list<string> $path
-     * @param \ArrayObject<string, true> $read
+     * @param \ArrayObject<string, bool> $read
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
     private static function inHelper(Function_ $helper, SharedHelpers $helpers, array $path, ArrayObject $read): array
     {
-        $read[$helper->name->toLowerString()] = true;
-        $path = [...$path, $helper->name->toString() . '()'];
+        $where = implode(' → ', $path) . ' in tests/Pest.php, ';
         $findings = [];
 
         foreach (new NodeFinder()->find($helper->stmts, static fn (): bool => true) as $node) {
-            $findings = [...$findings, ...self::inHelperNode($node, $helpers, $path, $read)];
+            $tooDeep = self::unreadHelper($node, $helpers, $read) instanceof Function_ && count($path) >= self::HELPER_DEPTH;
+            $own = [...self::describe($node, inHook: false), ...self::processStarts($node), ...self::unread($node, $tooDeep)];
+
+            foreach ($own as $finding) {
+                $findings[] = new Finding($finding->cause, $where . $finding->evidence);
+            }
         }
 
         return $findings;
@@ -189,24 +206,23 @@ final class SourceScanner
 
     /**
      * @param list<string> $path
-     * @param \ArrayObject<string, true> $read
-     * @return list<\Pekral\TestRedundancy\Slow\Finding>
+     * @param \ArrayObject<string, bool> $read
+     * @return list<\PhpParser\Node\Stmt\Function_>
      */
-    private static function inHelperNode(Node $node, SharedHelpers $helpers, array $path, ArrayObject $read): array
+    private static function unreadCallees(Function_ $helper, SharedHelpers $helpers, array $path, ArrayObject $read): array
     {
-        $next = self::unreadHelper($node, $helpers, $read);
-        $tooDeep = $next instanceof Function_ && count($path) >= self::HELPER_DEPTH;
-        $where = implode(' → ', $path) . ' in tests/Pest.php, ';
-        $own = array_map(
-            static fn (Finding $finding): Finding => new Finding($finding->cause, $where . $finding->evidence),
-            [...self::describe($node, inHook: false), ...self::processStarts($node), ...self::unread($node, $tooDeep)],
-        );
+        $callees = [];
 
-        return $next instanceof Function_ && !$tooDeep ? [...$own, ...self::inHelper($next, $helpers, $path, $read)] : $own;
+        foreach (new NodeFinder()->find($helper->stmts, static fn (): bool => true) as $node) {
+            $callee = count($path) < self::HELPER_DEPTH ? self::unreadHelper($node, $helpers, $read) : null;
+            $callees[$callee?->name->toLowerString() ?? ''] = $callee;
+        }
+
+        return array_values(array_filter($callees));
     }
 
     /**
-     * @param \ArrayObject<string, true> $read
+     * @param \ArrayObject<string, bool> $read
      */
     private static function unreadHelper(Node $node, SharedHelpers $helpers, ArrayObject $read): ?Function_
     {
