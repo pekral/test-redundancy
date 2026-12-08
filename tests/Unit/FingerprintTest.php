@@ -1902,7 +1902,7 @@ function matchingLinesOf(string $class, Closure $matches): array
         (string) file_get_contents(dirname(__DIR__, 2) . '/src/Fingerprint/' . $class . '.php'),
     ) ?? [];
 
-    return array_map(static fn (Node $node): int => $node->getStartLine(), new NodeFinder()->find($statements, $matches));
+    return array_values(array_map(static fn (Node $node): int => $node->getStartLine(), new NodeFinder()->find($statements, $matches)));
 }
 
 function callsFunction(Node $node, string ...$functions): bool
