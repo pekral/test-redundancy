@@ -309,6 +309,40 @@ it('marks a function as not read when the calls nest deeper than five functions 
         );
 });
 
+it('reads a function of tests/Pest.php once for a test that reaches it through two paths (#241)', function (): void {
+    $pest = "function prepare(): void\n{\n    left();\n    right();\n}\n\n"
+        . "function left(): void\n{\n    wait();\n}\n\n"
+        . "function right(): void\n{\n    wait();\n}\n\n"
+        . "function wait(): void\n{\n    usleep(1);\n}\n";
+
+    $findings = scanSource(helperTestSource(), $pest)['it works'] ?? [];
+
+    expect($findings)->toHaveCount(1)
+        ->and($findings[0]->cause)->toBe(Cause::RealWait)
+        ->and($findings[0]->evidence)->toBe('test body, line 6: prepare() → left() → wait() in tests/Pest.php, line 23: usleep() waits for real time');
+});
+
+it('reads a function of tests/Pest.php once when the test calls it after a function that already reached it (#241)', function (): void {
+    $pest = "function prepare(): void\n{\n    wait();\n}\n\nfunction wait(): void\n{\n    usleep(1);\n}\n";
+
+    $findings = scanSource(helperTestSource("prepare();\n    wait();"), $pest)['it works'] ?? [];
+
+    expect($findings)->toHaveCount(1)
+        ->and($findings[0]->evidence)->toBe('test body, line 6: prepare() → wait() in tests/Pest.php, line 12: usleep() waits for real time');
+});
+
+it('reads a function of tests/Pest.php that a deeper path cut off when the test calls it directly (#241)', function (): void {
+    $pest = '';
+
+    foreach (range(1, 7) as $level) {
+        $pest .= sprintf("function level%d(): void\n{\n    %s\n}\n\n", $level, $level < 7 ? 'level' . ($level + 1) . '();' : 'shell_exec(\'git init\');');
+    }
+
+    $findings = scanSource(helperTestSource("level1();\n    level6();"), $pest)['it works'] ?? [];
+
+    expect(causesOf($findings))->toBe(['unclassified', 'external-resource']);
+});
+
 it('keeps both the cost and the unread call of a function of tests/Pest.php (#241)', function (): void {
     $findings = scanSource(helperTestSource(), "function prepare(): void\n{\n    shell_exec('git init');\n    \$build();\n}\n")['it works'] ?? [];
 

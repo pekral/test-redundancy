@@ -610,10 +610,10 @@ declares, and from that function to the other functions of the file, at most fiv
 | 6 | `external-resource` | `new PDO`, `new Redis`, `new Memcached`, `new mysqli`, `new Process`; `proc_open()`, `popen()`, `shell_exec()`, `exec()`, `passthru()`, `system()`, `mkdir()`, `tempnam()`, `tmpfile()`; in a function of `tests/Pest.php` only `new Process` and the process functions | hook, function of `tests/Pest.php` |
 
 A hook runs for every test of the file, and a function of `tests/Pest.php` that a test calls is a cost of the whole file
-when the tests of the file call it. So `heavy-setup` and `external-resource` need one more proof from the run: the
-file has at least two test cases, and its fastest test takes at least half of the time of the slow test. Then every
-test of the file pays the cost, and the evidence names the time of the fastest test. A slow test with no proof stays
-`unclassified`.
+only when every test of the file reaches the same finding in that function. So `heavy-setup` and `external-resource` need
+one more proof from the run: the file has at least two test cases, its fastest test takes at least half of the time of the
+slow test, and every test of the file carries the same finding. Then every test of the file pays the cost, and the evidence
+names the time of the fastest test. A slow test with no proof stays `unclassified`.
 
 Redundancy is not a cause, because a test that other tests cover is not slow for that reason. The `cause` comes only from
 the checks above, and it is `unclassified` when none finds anything. The `redundancy` entry of a slow test comes from the
@@ -627,8 +627,8 @@ asserts, and has no `redundancy` entry.
 A test often pays its cost in a function that `tests/Pest.php` declares, such as a function that starts `git` to
 prepare a repository. `slow` reads `tests/Pest.php` with `nikic/php-parser`, as it reads the test file, and finds every
 function the file declares. For each call of such a function in the test body or in the hook, it reads the body of the
-function and the functions that body calls, at most five functions deep. A function is read once for each test, so a
-function that calls itself, or two functions that call each other, add nothing. The evidence names the call in the
+function and the functions that body calls, at most five functions deep. A function is read once for the body of a test and once for its hook, so a function that two paths reach, a function
+that calls itself, or two functions that call each other, add nothing the second time. The evidence names the call in the
 test, the path of functions and the line in `tests/Pest.php`, for example
 `test body, line 8: preparedRepository() → gitRepository() in tests/Pest.php, line 55: new Process() starts a process`.
 
