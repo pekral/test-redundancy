@@ -42,7 +42,9 @@ final class AssertionSubject
 
         foreach ($nodeFinder->find($nodes, TokenCollector::carriesContract(...)) as $node) {
             $token = TokenCollector::token($node);
-            $subject = $token === null ? null : self::of($node, TokenCollector::calledMethod($token), $assignedValues);
+            $subject = $token === null || ($node instanceof StaticCall && !TokenCollector::isAssertionCall($token))
+                ? null
+                : self::of($node, TokenCollector::calledMethod($token), $assignedValues);
 
             if ($subject instanceof Expr) {
                 $subjects[spl_object_id($node)] = $subject;
@@ -101,7 +103,7 @@ final class AssertionSubject
     public static function isFailureMessage(string $token): bool
     {
         return preg_match(TokenCollector::ARGUMENT_PATTERN, $token, $matches) === 1
-            && self::fillsMessage($matches[3], self::messagePosition($matches[2]));
+            && self::fillsMessage($matches[4], self::messagePosition($matches[3]));
     }
 
     public static function isExpectationChain(Expr $node): bool

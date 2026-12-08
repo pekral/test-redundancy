@@ -1253,6 +1253,29 @@ it('decides on a dataset row that omits an array key its covering row sets', fun
         ],
         'keep',
     ],
+    'dims absent while the whole row is bound to a parameter' => [
+        fn (): FileReport => analyzeTokenTest(
+            source: <<<'PHP'
+                <?php
+                it('rejects an answer with a missing or wrongly typed field', function (array $answer): void {
+                    expect(fn () => Validator::assertFields($answer))->toThrow(RuntimeException::class);
+                })->with([
+                    'dims absent' => [['notes' => 'ok']],
+                    'dims are text' => [['notes' => 'ok', 'dims' => 'x']],
+                ]);
+                PHP,
+            linesByTest: [
+                'it rejects an answer with a missing or wrongly typed field › dims absent' => ['src/Validator.php:11'],
+                'it rejects an answer with a missing or wrongly typed field › dims are text' => ['src/Validator.php:11'],
+            ],
+        ),
+        'it rejects an answer with a missing or wrongly typed field › dims absent',
+        [
+            'in:call:Validator::assertFields#0/key:value:\'dims\'',
+            'in:call:Validator::assertFields#0/value:\'dims\'/value:\'x\'',
+        ],
+        'keep',
+    ],
 ]);
 
 it('keeps a test that passes the code under test a list without an element its covering test passes', function (): void {
