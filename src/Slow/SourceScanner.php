@@ -12,7 +12,9 @@ use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\Closure;
+use PhpParser\Node\Expr\Eval_;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
 use PhpParser\Node\Expr\NullsafeMethodCall;
@@ -23,6 +25,7 @@ use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\Stmt\Do_;
 use PhpParser\Node\Stmt\For_;
 use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\Node\Stmt\Function_;
 use PhpParser\Node\Stmt\TraitUse;
 use PhpParser\Node\Stmt\While_;
 use PhpParser\NodeFinder;
@@ -53,27 +56,33 @@ final class SourceScanner
 
     private const array RESOURCE_CLASSES = ['pdo', 'redis', 'memcached', 'mysqli', 'process'];
 
-    private const array RESOURCE_CALLS = ['proc_open', 'popen', 'shell_exec', 'exec', 'passthru', 'system', 'mkdir', 'tempnam', 'tmpfile'];
+    private const array PROCESS_CALLS = ['proc_open', 'popen', 'shell_exec', 'exec', 'passthru', 'system'];
+
+    private const array RESOURCE_CALLS = [...self::PROCESS_CALLS, 'mkdir', 'tempnam', 'tmpfile'];
+
+    private const array INDIRECT_CALLS = ['call_user_func', 'call_user_func_array'];
+
+    private const int HELPER_DEPTH = 5;
 
     private const array CONTAINER_CALLS = ['app', 'resolve'];
 
     /**
      * @return array<string, list<\Pekral\TestRedundancy\Slow\Finding>>
      */
-    public static function scan(string $testFile): array
+    public static function scan(string $testFile, SharedHelpers $helpers): array
     {
-        return array_map(self::of(...), ContractFingerprints::sources($testFile));
+        return array_map(static fn (TestNodes $nodes): array => self::of($nodes, $helpers), ContractFingerprints::sources($testFile));
     }
 
     /**
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private static function of(TestNodes $nodes): array
+    private static function of(TestNodes $nodes, SharedHelpers $helpers): array
     {
         return [
             ...self::resetTraits($nodes->uses),
-            ...self::inNodes($nodes->body, 'test body', inHook: false),
-            ...self::inNodes($nodes->setUp, 'per-test hook (setUp or beforeEach)', inHook: true),
+            ...self::inNodes($nodes->body, 'test body', inHook: false, helpers: $helpers),
+            ...self::inNodes($nodes->setUp, 'per-test hook (setUp or beforeEach)', inHook: true, helpers: $helpers),
         ];
     }
 
@@ -110,17 +119,142 @@ final class SourceScanner
      * @param array<\PhpParser\Node> $nodes
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private static function inNodes(array $nodes, string $where, bool $inHook): array
+    private static function inNodes(array $nodes, string $where, bool $inHook, SharedHelpers $helpers): array
     {
-        $evidence = [];
+        $findings = [];
 
         foreach (new NodeFinder()->find($nodes, static fn (): bool => true) as $node) {
-            foreach (self::describe($node, $inHook) as $finding) {
-                $evidence[$finding->evidence] = new Finding($finding->cause, $where . ', ' . $finding->evidence);
-            }
+            $findings = [...$findings, ...self::describe($node, $inHook)];
+        }
+
+        $evidence = [];
+
+        foreach ([...$findings, ...self::calledHelpers($nodes, $helpers)] as $finding) {
+            $evidence[$finding->evidence] = new Finding($finding->cause, $where . ', ' . $finding->evidence);
         }
 
         return array_values($evidence);
+    }
+
+    /**
+     * @param array<\PhpParser\Node> $nodes
+     * @return list<\Pekral\TestRedundancy\Slow\Finding>
+     */
+    private static function calledHelpers(array $nodes, SharedHelpers $helpers): array
+    {
+        $first = [];
+
+        foreach (new NodeFinder()->findInstanceOf($nodes, FuncCall::class) as $call) {
+            $helper = self::helperOf($call, $helpers);
+
+            if ($helper instanceof Function_) {
+                $first[$helper->name->toLowerString()] ??= [$call, $helper];
+            }
+        }
+
+        $findings = [];
+
+        foreach ($first as [$call, $helper]) {
+            foreach (self::inHelper($helper, $helpers, []) as $finding) {
+                $findings[] = new Finding($finding->cause, sprintf('line %d: %s', $call->getStartLine(), $finding->evidence));
+            }
+        }
+
+        return $findings;
+    }
+
+    /**
+     * @param list<string> $path
+     * @return list<\Pekral\TestRedundancy\Slow\Finding>
+     */
+    private static function inHelper(Function_ $helper, SharedHelpers $helpers, array $path): array
+    {
+        $path = [...$path, $helper->name->toString() . '()'];
+        $findings = [];
+
+        foreach (new NodeFinder()->find($helper->stmts, static fn (): bool => true) as $node) {
+            $findings = [...$findings, ...self::inHelperNode($node, $helpers, $path)];
+        }
+
+        return $findings;
+    }
+
+    /**
+     * @param list<string> $path
+     * @return list<\Pekral\TestRedundancy\Slow\Finding>
+     */
+    private static function inHelperNode(Node $node, SharedHelpers $helpers, array $path): array
+    {
+        $next = self::unvisitedHelper($node, $helpers, $path);
+        $tooDeep = $next instanceof Function_ && count($path) >= self::HELPER_DEPTH;
+        $where = implode(' → ', $path) . ' in tests/Pest.php, ';
+        $own = array_map(
+            static fn (Finding $finding): Finding => new Finding($finding->cause, $where . $finding->evidence),
+            [...self::describe($node, inHook: false), ...self::processStarts($node), ...self::unread($node, $tooDeep)],
+        );
+
+        return $next instanceof Function_ && !$tooDeep ? [...$own, ...self::inHelper($next, $helpers, $path)] : $own;
+    }
+
+    /**
+     * @param list<string> $path
+     */
+    private static function unvisitedHelper(Node $node, SharedHelpers $helpers, array $path): ?Function_
+    {
+        $helper = $node instanceof FuncCall ? self::helperOf($node, $helpers) : null;
+
+        return $helper instanceof Function_ && !self::isOnPath($helper, $path) ? $helper : null;
+    }
+
+    /**
+     * @return list<\Pekral\TestRedundancy\Slow\Finding>
+     */
+    private static function unread(Node $node, bool $tooDeep): array
+    {
+        $name = $node instanceof FuncCall ? self::nameOf($node) : null;
+        $reason = match (true) {
+            $tooDeep => sprintf('calls nest deeper than %d functions', self::HELPER_DEPTH),
+            $node instanceof Include_ => 'includes a file',
+            $node instanceof Eval_ => 'evaluates code',
+            $node instanceof FuncCall && !$node->name instanceof Name => 'calls a function through a variable',
+            in_array($name, self::INDIRECT_CALLS, strict: true) => sprintf('calls a function through %s()', $name),
+            default => null,
+        };
+
+        return $reason === null ? [] : [self::finding(Cause::Unclassified, $node, $reason . ', which the report does not read')];
+    }
+
+    /**
+     * @return list<\Pekral\TestRedundancy\Slow\Finding>
+     */
+    private static function processStarts(Node $node): array
+    {
+        $name = $node instanceof FuncCall ? self::nameOf($node) : null;
+        $label = match (true) {
+            $node instanceof New_ && self::isProcessClass($node) => 'new Process()',
+            in_array($name, self::PROCESS_CALLS, strict: true) => sprintf('%s()', $name),
+            default => null,
+        };
+
+        return $label === null ? [] : [self::finding(Cause::ExternalResource, $node, $label . ' starts a process')];
+    }
+
+    private static function isProcessClass(New_ $new): bool
+    {
+        return $new->class instanceof Name && strtolower($new->class->getLast()) === 'process';
+    }
+
+    /**
+     * @param list<string> $path
+     */
+    private static function isOnPath(Function_ $helper, array $path): bool
+    {
+        return array_any($path, static fn (string $visited): bool => strcasecmp($visited, $helper->name->toString() . '()') === 0);
+    }
+
+    private static function helperOf(FuncCall $call, SharedHelpers $helpers): ?Function_
+    {
+        return $call->name instanceof Name && count($call->name->getParts()) === 1 ? $helpers->find($call->name->getFirst()) : null;
     }
 
     /**

@@ -89,7 +89,7 @@ final class ContractFingerprints
     /**
      * @return array<\PhpParser\Node\Stmt>|null
      */
-    private static function parsedStatements(string $testFile): ?array
+    public static function parsedStatements(string $testFile): ?array
     {
         if (!is_file($testFile)) {
             return null;

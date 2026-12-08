@@ -594,8 +594,10 @@ test lacks.
 
 `slow` reads the test file with `nikic/php-parser` and never runs or includes it. For each slow test it reads the body of
 the test and the hook that runs before every test: `setUp()` of the PHPUnit class, or a top-level `beforeEach()` of the
-Pest file. A `beforeEach()` inside a `describe()` block, a trait, a base test case and `tests/Pest.php` are not read, so
-a cost that lives there stays `unclassified`. The causes are checked in this order, and the first one found is the
+Pest file. A `beforeEach()` inside a `describe()` block, a trait and a base test case are not read, so a cost that lives
+there stays `unclassified`. The tool also follows a call of the test, or of the hook, to a function that `tests/Pest.php`
+declares, and from that function to the other functions of the file, at most five functions deep, see
+[Functions of `tests/Pest.php`](#functions-of-testspestphp). The causes are checked in this order, and the first one found is the
 `cause` (see [Which cause is the first](#which-cause-is-the-first)):
 
 | Order | Cause | The tool finds | Where |
@@ -605,9 +607,10 @@ a cost that lives there stays `unclassified`. The causes are checked in this ord
 | 3 | `real-wait` | `sleep()`, `usleep()`, `time_nanosleep()`, `time_sleep_until()` | body, hook |
 | 4 | `heavy-setup` | `new` of a class other than a resource class, `app()` or `resolve()` | hook |
 | 5 | `single-record-writes` | a call of `create`, `createOne`, `forceCreate`, `save`, `insert`, `insertGetId`, `persist`, `firstOrCreate` or `updateOrCreate` in a `for`, `foreach`, `while` or `do`, or in a closure passed to `each`, `times`, `map`, `array_map` or `array_walk` | body, hook |
-| 6 | `external-resource` | `new PDO`, `new Redis`, `new Memcached`, `new mysqli`, `new Process`; `proc_open()`, `popen()`, `shell_exec()`, `exec()`, `passthru()`, `system()`, `mkdir()`, `tempnam()`, `tmpfile()` | hook |
+| 6 | `external-resource` | `new PDO`, `new Redis`, `new Memcached`, `new mysqli`, `new Process`; `proc_open()`, `popen()`, `shell_exec()`, `exec()`, `passthru()`, `system()`, `mkdir()`, `tempnam()`, `tmpfile()`; in a function of `tests/Pest.php` only `new Process` and the process functions | hook, function of `tests/Pest.php` |
 
-A hook runs for every test of the file, so `heavy-setup` and `external-resource` need one more proof from the run: the
+A hook runs for every test of the file, and a function of `tests/Pest.php` that a test calls is a cost of the whole file
+when the tests of the file call it. So `heavy-setup` and `external-resource` need one more proof from the run: the
 file has at least two test cases, and its fastest test takes at least half of the time of the slow test. Then every
 test of the file pays the cost, and the evidence names the time of the fastest test. A slow test with no proof stays
 `unclassified`.
@@ -618,6 +621,27 @@ redundancy analysis of the same run, whatever the cause, and its `recommendation
 marks `delete` gets `Delete the test`. A test it marks `merge-into-dataset`, `review-dataset-row` or `review` gets
 `Do not delete the test yet` and the steps of the analysis. A test marked `keep` asserts a rejection no other test
 asserts, and has no `redundancy` entry.
+
+### Functions of `tests/Pest.php`
+
+A test often pays its cost in a function that `tests/Pest.php` declares, such as a function that starts `git` to
+prepare a repository. `slow` reads `tests/Pest.php` with `nikic/php-parser`, as it reads the test file, and finds every
+function the file declares. For each call of such a function in the test body or in the hook, it reads the body of the
+function and the functions that body calls, at most five functions deep. A function is read once for each test, so a
+function that calls itself, or two functions that call each other, add nothing. The evidence names the call in the
+test, the path of functions and the line in `tests/Pest.php`, for example
+`test body, line 8: preparedRepository() → gitRepository() in tests/Pest.php, line 55: new Process() starts a process`.
+
+In a function of `tests/Pest.php` the tool proves the same costs as in a test body (`storage-reset`, `network`,
+`real-wait`, `single-record-writes`) and one more: `new Process` and the process functions are an `external-resource`,
+which needs the same shared cost as in a hook. A construction of another class and `mkdir()` are no proof there.
+
+The tool matches a call by the name of the function only: a method, a static call and a call of a namespaced function
+are not followed. It never runs, includes or evaluates `tests/Pest.php`. It cannot read a call that goes through a
+variable, `call_user_func()` or `call_user_func_array()`, an `include`, a `require` or an `eval`, or a call that nests
+deeper than five functions. Such a call stays an open point: the slow test keeps the cause `unclassified`, its
+`evidence` names the call, and `openPoints` says that the report cannot read the function. A function that another
+file declares, a trait and a base test case are still not read.
 
 ### Which cause is the first
 

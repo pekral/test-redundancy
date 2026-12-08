@@ -215,3 +215,26 @@ it('marks the contention of a slow test and the file that holds the wall time in
         ->toContain('holds the wall time')
         ->toContain('wall time evidence: ');
 });
+
+it('names the wait that a function of tests/Pest.php holds in a project whose slow setup lies there (#241)', function (): void {
+    $project = pestProject();
+    file_put_contents(
+        $project . '/tests/Pest.php',
+        "<?php\n\ndeclare(strict_types = 1);\n\nfunction preparedWorkspace(): void\n{\n    usleep(300000);\n}\n",
+    );
+    file_put_contents($project . '/tests/WorkspaceTest.php', "<?php\n\ndeclare(strict_types = 1);\n\n"
+        . "require_once __DIR__ . '/Pest.php';\n\nit('prepares the workspace', function (): void {\n    preparedWorkspace();\n\n"
+        . "    expect(true)->toBeTrue();\n});\n");
+    $tester = command($project, 'slow');
+
+    $tester->execute(['paths' => ['tests/WorkspaceTest.php'], '--threshold' => '0.2']);
+    $report = decodedJson($tester->getDisplay());
+    $test = (array) ((array) valueAt($report, 'tests'))[0];
+
+    expect($tester->getStatusCode())->toBe(0)
+        ->and(valueAt($test, 'test'))->toBe('it prepares the workspace')
+        ->and(valueAt($test, 'cause'))->toBe('real-wait')
+        ->and(valueAt($test, 'evidence'))->toBe([
+            'test body, line 8: preparedWorkspace() in tests/Pest.php, line 7: usleep() waits for real time',
+        ]);
+});

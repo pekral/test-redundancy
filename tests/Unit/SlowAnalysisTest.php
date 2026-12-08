@@ -458,3 +458,108 @@ it('marks no file as holding the wall time when the run has no schedule (#242)',
 
     expect(array_map(static fn (SlowFile $file): bool => $file->holdsWallTime(), $report->files))->toBe([false, false]);
 });
+
+function preparedTestsSource(): string
+{
+    return "it('works', function (): void {\n    preparedRepository();\n    expect(1)->toBe(1);\n});\n\n"
+        . "it('also works', function (): void {\n    preparedRepository();\n    expect(2)->toBe(2);\n});\n";
+}
+
+function preparedRepositoryHelper(): string
+{
+    return "function preparedRepository(): string\n{\n    return gitRepository();\n}\n\n"
+        . "function gitRepository(): string\n{\n    \$process = new Process(['git', 'init']);\n\n    return \$process->mustRun()->getOutput();\n}\n";
+}
+
+it('names the process that a function of tests/Pest.php starts for the slow tests of a file that call it (#241)', function (): void {
+    $project = slowProject(['Pest.php' => preparedRepositoryHelper(), 'FeatureTest.php' => preparedTestsSource()]);
+
+    $report = slowReport($project, ['tests/FeatureTest.php :: it works' => 2.0, 'tests/FeatureTest.php :: it also works' => 1.5]);
+    $test = slowTestOf($report, 'it works');
+
+    expect($test->cause)->toBe(Cause::ExternalResource)
+        ->and($test->alsoMatched)->toBe([])
+        ->and($test->evidence)->toBe([
+            'test body, line 6: preparedRepository() → gitRepository() in tests/Pest.php, line 12: new Process() starts a process',
+            'the fastest test of the file takes 1.500 s, so every test of the file pays this cost',
+        ])
+        ->and($test->fix())->toBe(Cause::ExternalResource->fix())
+        ->and(slowTestOf($report, 'it also works')->cause)->toBe(Cause::ExternalResource)
+        ->and($report->openPoints())->not->toContain(
+            '1 slow tests with no proven cause call a function of tests/Pest.php that the report cannot read. '
+            . 'The evidence of each test names the call.',
+        );
+});
+
+it(
+    'keeps a slow test unclassified when the process of a function of tests/Pest.php is no cost that every test of the file pays (#241)',
+    function (): void {
+        $project = slowProject(['Pest.php' => preparedRepositoryHelper(), 'FeatureTest.php' => preparedTestsSource()]);
+    
+        $report = slowReport($project, ['tests/FeatureTest.php :: it works' => 2.0, 'tests/FeatureTest.php :: it also works' => 0.1]);
+        $test = slowTestOf($report, 'it works');
+    
+        expect($test->cause)->toBe(Cause::Unclassified)
+            ->and($test->evidence)->toBe([]);
+    },
+);
+
+it('names a wait that a function of tests/Pest.php holds without a shared cost (#241)', function (): void {
+    $project = slowProject([
+        'Pest.php' => "function waitForServer(): void\n{\n    usleep(500000);\n}\n",
+        'FeatureTest.php' => "it('works', function (): void {\n    waitForServer();\n});\n",
+    ]);
+
+    $test = slowTestOf(slowReport($project, ['tests/FeatureTest.php :: it works' => 2.0]), 'it works');
+
+    expect($test->cause)->toBe(Cause::RealWait)
+        ->and($test->evidence)->toBe(['test body, line 6: waitForServer() in tests/Pest.php, line 7: usleep() waits for real time']);
+});
+
+it('keeps a slow test unclassified and names the function of tests/Pest.php that the report cannot read as an open point (#241)', function (): void {
+    $project = slowProject([
+        'Pest.php' => "function preparedRepository(callable \$build): void\n{\n    \$build();\n}\n",
+        'FeatureTest.php' => "it('works', function (): void {\n    preparedRepository(fn () => 1);\n});\n",
+    ]);
+
+    $report = slowReport($project, ['tests/FeatureTest.php :: it works' => 2.0]);
+    $test = slowTestOf($report, 'it works');
+
+    expect($test->cause)->toBe(Cause::Unclassified)
+        ->and($test->fix())->toBe(Cause::Unclassified->fix())
+        ->and($test->evidence)->toBe([
+            'test body, line 6: preparedRepository() in tests/Pest.php, line 7: calls a function through a variable, which the report does not read',
+        ])
+        ->and($report->openPoints())->toContain(
+            '1 slow tests with no proven cause call a function of tests/Pest.php that the report cannot read. '
+            . 'The evidence of each test names the call.',
+        );
+});
+
+it('does not list the call that the report cannot read as a cause beside the cause it proves (#241)', function (): void {
+    $project = slowProject([
+        'Pest.php' => "function preparedRepository(callable \$build): void\n{\n    shell_exec('git init');\n    \$build();\n}\n",
+        'FeatureTest.php' => strtr(preparedTestsSource(), ['preparedRepository()' => 'preparedRepository(fn () => 1)']),
+    ]);
+
+    $report = slowReport($project, ['tests/FeatureTest.php :: it works' => 2.0, 'tests/FeatureTest.php :: it also works' => 1.5]);
+    $test = slowTestOf($report, 'it works');
+
+    expect($test->cause)->toBe(Cause::ExternalResource)
+        ->and($test->alsoMatched)->toBe([])
+        ->and($test->causeOrder)->toBeNull()
+        ->and($test->evidence)->toHaveCount(2)
+        ->and($report->openPoints())->not->toContain(
+            '1 slow tests with no proven cause call a function of tests/Pest.php that the report cannot read. '
+            . 'The evidence of each test names the call.',
+        );
+});
+
+it('says in an open point that only the functions of tests/Pest.php are read from the other files of the tests (#241)', function (): void {
+    $report = slowReport(slowProject([]), ['tests/FeatureTest.php :: it works' => 2.0]);
+
+    expect($report->openPoints())->toContain(
+        'The causes come from the test file and from the functions of tests/Pest.php that its tests call. '
+        . 'A hook, a trait or a function in any other file, such as a base test case, is not read.',
+    );
+});
