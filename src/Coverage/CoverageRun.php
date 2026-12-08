@@ -159,8 +159,9 @@ final readonly class CoverageRun
         $secondsByTest = [];
         $secondsByFile = [];
 
+        $this->drainWhileRunning($runs);
+
         foreach ($runs as [$process, $coverageFile, $junitFile, $paths]) {
-            $this->drainWhileRunning($process, $runs);
             $exitCode = $process->wait();
             $junit = JunitIndex::fromFile(
                 $junitFile,
@@ -188,16 +189,20 @@ final readonly class CoverageRun
     /**
      * @param list<array{0: \Symfony\Component\Process\Process, 1: string, 2: string, 3: list<string>}> $runs
      */
-    private function drainWhileRunning(Process $awaited, array $runs): void
+    private function drainWhileRunning(array $runs): void
     {
-        while ($awaited->isRunning()) {
+        do {
+            $running = false;
+
             foreach ($runs as [$process]) {
                 $process->checkTimeout();
-                $process->isRunning();
+                $running = $process->isRunning() || $running;
             }
 
-            usleep(self::POLL_MICROSECONDS);
-        }
+            if ($running) {
+                usleep(self::POLL_MICROSECONDS);
+            }
+        } while ($running);
     }
 
     /**

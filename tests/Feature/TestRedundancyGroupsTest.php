@@ -303,3 +303,82 @@ it('measures a test by its own time while another concurrent group fills its out
 
     removeDirectory($project);
 });
+
+it('reads a concurrent group while the result of a finished group is processed (#247)', function (): void {
+    $project = temporaryDirectory();
+    new Filesystem()->mirror(fixturePath('pest'), $project);
+    new Filesystem()->remove($project . '/tests');
+    mkdir($project . '/tests');
+    mkdir($project . '/vendor/bin', recursive: true);
+    file_put_contents($project . '/vendor/autoload.php', "<?php\n\nrequire " . var_export(dirname(__DIR__, 2) . '/vendor/autoload.php', return: true) . ";\n");
+    file_put_contents($project . '/vendor/bin/gated-runner', str_replace('__PEST__', dirname(__DIR__, 2) . '/vendor/bin/pest', <<<'PHP'
+        <?php
+
+        declare(strict_types = 1);
+
+        $isFirstGroup = str_contains(implode(' ', $_SERVER['argv']), 'FirstGroupTest.php');
+        $coverageFile = substr(array_values(array_filter(
+            $_SERVER['argv'],
+            static fn (string $argument): bool => str_starts_with($argument, '--coverage-php='),
+        ))[0], strlen('--coverage-php='));
+        $markers = dirname(__DIR__, 2);
+
+        register_shutdown_function(static function () use ($isFirstGroup, $coverageFile, $markers): void {
+            if ($isFirstGroup) {
+                rename($coverageFile, $coverageFile . '.real');
+                posix_mkfifo($coverageFile, 0600);
+                file_put_contents($markers . '/first-group-finished', $coverageFile);
+
+                return;
+            }
+
+            $deadline = microtime(true) + 30.0;
+
+            while (!is_file($markers . '/first-group-finished') && microtime(true) < $deadline) {
+                usleep(10_000);
+            }
+
+            $firstCoverageFile = (string) file_get_contents($markers . '/first-group-finished');
+            usleep(300_000);
+            stream_set_blocking(STDERR, false);
+            $written = 0;
+            $deadline = microtime(true) + 2.0;
+
+            while ($written < 1_048_576 && microtime(true) < $deadline) {
+                $bytes = (int) @fwrite(STDERR, str_repeat('x', 65_536));
+                $written += $bytes;
+                $bytes === 0 && usleep(1_000);
+            }
+
+            $written < 1_048_576 && touch($markers . '/second-group-stalled');
+            $release = fopen($firstCoverageFile, 'r+');
+            rename($firstCoverageFile . '.real', $firstCoverageFile);
+            fwrite($release, (string) file_get_contents($firstCoverageFile, length: 64));
+            fclose($release);
+        });
+
+        require '__PEST__';
+        PHP));
+    file_put_contents($project . '/test-redundancy.json', (string) json_encode([
+        'source' => ['src'],
+        'runner' => $project . '/vendor/bin/gated-runner',
+    ]));
+    $test = <<<'PHP'
+        <?php
+
+        declare(strict_types = 1);
+
+        test('passes', function (): void {
+            expect(true)->toBeTrue();
+        });
+        PHP;
+    file_put_contents($project . '/tests/FirstGroupTest.php', $test);
+    file_put_contents($project . '/tests/SecondGroupTest.php', $test);
+
+    $report = TestRedundancy::forProject($project, processes: 2)->slow(['tests/FirstGroupTest.php', 'tests/SecondGroupTest.php'], threshold: 1.0, top: 0);
+
+    expect($project . '/second-group-stalled')->not->toBeFile()
+        ->and($report->testCases)->toBe(2);
+
+    removeDirectory($project);
+})->skip(!function_exists('posix_mkfifo'), 'Needs the posix extension.');
