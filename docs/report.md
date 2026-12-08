@@ -205,7 +205,7 @@ Each entry of `tests`:
 | `evidence` | The lines of the test file that prove the cause. Empty for `unclassified`. |
 | `fix` | The fix for the cause. It never changes an assertion and never deletes a test. `unclassified` proposes no fix. |
 | `confirmWith` | The step that confirms the cause, such as a profiler run of the test alone, or a run with the network cut. The tool never runs a profiler or cuts the network itself. |
-| `redundancy` | For a slow test that other tests cover, whatever its cause: the `action`, `coveredBy` and `steps` of the redundancy analysis, and a `recommendation`. The recommendation is `Delete the test` only for the action `delete`, and `Do not delete the test yet` for every other action, so review the test first. `null` for a test the analysis does not report. |
+| `redundancy` | For a slow test that other tests cover, whatever its cause: the `action`, `coveredBy` and `steps` of the redundancy analysis, and a `recommendation`. The recommendation is `Delete the test` only for the action `delete`, and `Do not delete the test yet` for every other action, so review the test first. `null` for a test the analysis does not report or marks `keep`. |
 
 An `unclassified` test is a result, not a failure: the tool names a cause only when it can prove one, and `confirmWith`
 says which step settles the rest.
