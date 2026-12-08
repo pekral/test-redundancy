@@ -28,9 +28,15 @@ it('counts the other processes that still run when a test starts, from the order
     $schedule = twoProcessSchedule();
 
     expect($schedule->processes())->toBe(2)
-        ->and($schedule->evidenceOf('tests/ATest.php :: it first')[0])->toBe('other processes running when the test started, 0.000 s into its process: 1 of 1')
-        ->and($schedule->evidenceOf('tests/ATest.php :: it second')[0])->toBe('no other process was running when the test started, 3.000 s into its process')
-        ->and($schedule->evidenceOf('tests/BTest.php :: it only')[0])->toBe('other processes running when the test started, 0.000 s into its process: 1 of 1');
+        ->and($schedule->evidenceOf('tests/ATest.php :: it first')[0])->toBe(
+            'other processes running when the test started, 0.000 s into its process: 1 of 1',
+        )
+        ->and($schedule->evidenceOf('tests/ATest.php :: it second')[0])->toBe(
+            'no other process was running when the test started, 3.000 s into its process',
+        )
+        ->and($schedule->evidenceOf('tests/BTest.php :: it only')[0])->toBe(
+            'other processes running when the test started, 0.000 s into its process: 1 of 1',
+        );
 });
 
 it('proves contention only while another process runs and proves its absence in the tail of the longest process (#242)', function (): void {

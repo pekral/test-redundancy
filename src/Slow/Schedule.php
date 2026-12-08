@@ -51,6 +51,42 @@ final readonly class Schedule
         return count($this->busySeconds);
     }
 
+    public function contentionOf(string $testKey): Contention
+    {
+        return match ($this->runningWith($testKey)) {
+            null => Contention::Unproven,
+            0 => Contention::Alone,
+            default => Contention::Affected,
+        };
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function evidenceOf(string $testKey): array
+    {
+        $running = $this->runningWith($testKey);
+        $start = (float) $this->startOf($testKey);
+
+        return match ($running) {
+            null => [
+                'the run recorded no schedule of its processes for the test, '
+                . 'so it cannot prove whether other tests ran at the same time',
+            ],
+            0 => [sprintf('no other process was running when the test started, %.3f s into its process', $start)],
+            default => [
+                sprintf(
+                    'other processes running when the test started, %.3f s into its process: %d of %d',
+                    $start,
+                    $running,
+                    $this->processes() - 1,
+                ),
+                'the run has no time of the test alone, '
+                . 'so it cannot prove that the other processes slowed the test, or by how many seconds',
+            ],
+        };
+    }
+
     private function startOf(string $testKey): ?float
     {
         return $this->startByTest[$testKey] ?? null;
@@ -71,40 +107,6 @@ final readonly class Schedule
             static fn (float $busy, int $process): bool => $process !== $own && $busy > $start,
             ARRAY_FILTER_USE_BOTH,
         ));
-    }
-
-    public function contentionOf(string $testKey): Contention
-    {
-        return match ($this->runningWith($testKey)) {
-            null => Contention::Unproven,
-            0 => Contention::Alone,
-            default => Contention::Affected,
-        };
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function evidenceOf(string $testKey): array
-    {
-        $running = $this->runningWith($testKey);
-        $start = (float) $this->startOf($testKey);
-
-        return match ($running) {
-            null => [
-                'the run recorded no schedule of its processes for the test, so it cannot prove whether other tests ran at the same time',
-            ],
-            0 => [sprintf('no other process was running when the test started, %.3f s into its process', $start)],
-            default => [
-                sprintf(
-                    'other processes running when the test started, %.3f s into its process: %d of %d',
-                    $start,
-                    $running,
-                    $this->processes() - 1,
-                ),
-                'the run has no time of the test alone, so it cannot prove that the other processes slowed the test, or by how many seconds',
-            ],
-        };
     }
 
 }
