@@ -7104,17 +7104,22 @@ it(
     ],
 ]);
 
-it('leaves a combined row unresolved when a row of one dataset cannot be named (#183)', function (): void {
+it('leaves a combined row unresolved when a row of one dataset cannot be named (#183)', function (string $dataset, string $row): void {
     $report = analyzeTokenTest(
         source: "<?php\nit('a', function (mixed \$value, string \$separator): void {\n    expect(normalize(\$value, \$separator))->toBeString();\n})"
-            . "->with([new Code()])->with(['slash' => ['/']]);\nit('b', function (): void {\n    expect(normalize('ab', '/'))->toBeString();\n});\n",
-        linesByTest: ['it b' => ['src/Normalizer.php:5'], 'it a › (Code) / dataset "slash' => ['src/Normalizer.php:5', 'src/Normalizer.php:6']],
+            . "->with({$dataset})->with(['slash' => ['/']]);\nit('b', function (): void {\n    expect(normalize('ab', '/'))->toBeString();\n});\n",
+        linesByTest: ['it b' => ['src/Normalizer.php:5'], "it a › {$row} / dataset \"slash" => ['src/Normalizer.php:5', 'src/Normalizer.php:6']],
     );
 
     expect($report->candidates)->toHaveCount(1)
         ->and($report->candidates[0]->differsBy)->toBeNull()
         ->and($report->candidates[0]->steps()[0])->toBe(Action::UNRESOLVED_DATASET_ROW_STEP);
-});
+})->with([
+    'a generator row without a value' => ["function (): Generator {\n    yield;\n}", '(\'ab\')'],
+    'an object row' => ['[new Code()]', '(Code)'],
+    'a row keyed by a dynamic class constant' => ['[$class::KEY => [\'ab\']]', 'dataset "ab"'],
+    'a row of an unknown class constant' => ['[Missing::VALUE]', '(\'ab\')'],
+]);
 
 it('deletes a test that duplicates a row of another test dataset (#176)', function (): void {
     $report = analyzeTokenTest(
