@@ -31,15 +31,17 @@ final readonly class SlowAnalysis
         $tests = [];
 
         foreach (array_slice($ranked, 0, $this->limit(), preserve_keys: true) as $testKey => $seconds) {
-            if ($seconds < $this->threshold) {
-                $tests[] = new SlowTest($testKey, $seconds, slow: false);
+            $measured = new SlowTest($testKey, $seconds, slow: $seconds >= $this->threshold);
+
+            if (!$measured->slow) {
+                $tests[] = $measured;
 
                 continue;
             }
 
-            $file = TestKey::file($testKey);
+            $file = $measured->file();
             $scans[$file] ??= SourceScanner::scan($this->projectRoot . DIRECTORY_SEPARATOR . $file);
-            $tests[] = $this->classified($testKey, $seconds, $candidates[$testKey] ?? null, $files[$file], $scans[$file]);
+            $tests[] = $this->classified($measured, $files[$file], $candidates[$testKey] ?? null, $scans[$file]);
         }
 
         usort($files, static fn (SlowFile $first, SlowFile $second): int => $second->total <=> $first->total);
@@ -54,6 +56,7 @@ final readonly class SlowAnalysis
             count($files),
             count(array_filter($ranked, fn (float $seconds): bool => $seconds >= $this->threshold)),
             count($run->failedTests),
+            count($run->passedOnRetry),
         );
     }
 
@@ -109,21 +112,21 @@ final readonly class SlowAnalysis
     /**
      * @param array<string, list<\Pekral\TestRedundancy\Slow\Finding>> $scan
      */
-    private function classified(string $testKey, float $seconds, ?Candidate $candidate, SlowFile $file, array $scan): SlowTest
+    private function classified(SlowTest $measured, SlowFile $file, ?Candidate $candidate, array $scan): SlowTest
     {
-        $findings = $scan[TestKey::withoutDatasetRow(TestKey::testCase($testKey))] ?? [];
+        $findings = $scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [];
 
         if ($candidate instanceof Candidate) {
             $findings[] = new Finding(Cause::RedundantTest, sprintf('covered by %s', implode(', ', $candidate->coveredBy)));
         }
 
-        $evidence = $this->evidenceByCause($findings, $seconds, $file);
+        $evidence = $this->evidenceByCause($findings, $measured->seconds, $file);
         $causes = array_map(Cause::from(...), array_keys($evidence));
         $cause = $causes[0] ?? Cause::Unclassified;
 
         return new SlowTest(
-            $testKey,
-            $seconds,
+            $measured->testKey,
+            $measured->seconds,
             slow: true,
             cause: $cause,
             evidence: $evidence[$cause->value] ?? [],

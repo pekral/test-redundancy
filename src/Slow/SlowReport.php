@@ -35,6 +35,7 @@ final readonly class SlowReport implements JsonSerializable
         public int $testFiles,
         public int $slowTests,
         public int $failedTests,
+        public int $passedOnRetry,
     ) {
     }
 
@@ -55,6 +56,12 @@ final readonly class SlowReport implements JsonSerializable
                 : null,
             $this->failedTests > 0
                 ? sprintf('%d tests failed in the run, so their durations are unreliable. Fix them and run slow again.', $this->failedTests)
+                : null,
+            $this->passedOnRetry > 0
+                ? sprintf(
+                    '%d tests failed and passed on a retry. The wall time includes the retry run and their durations come from it.',
+                    $this->passedOnRetry,
+                )
                 : null,
             $this->slowTests > 0
                 ? 'The causes come from the test file. A hook, a trait or a helper in another file, such as tests/Pest.php '
