@@ -153,9 +153,14 @@ final class SourceScanner
         }
 
         $findings = [];
+        $read = [];
 
         foreach ($first as [$call, $helper]) {
-            foreach (self::inHelper($helper, $helpers, []) as $finding) {
+            if (isset($read[$helper->name->toLowerString()])) {
+                continue;
+            }
+
+            foreach (self::inHelper($helper, $helpers, [], $read) as $finding) {
                 $findings[] = new Finding($finding->cause, sprintf('line %d: %s', $call->getStartLine(), $finding->evidence));
             }
         }
@@ -165,15 +170,17 @@ final class SourceScanner
 
     /**
      * @param list<string> $path
+     * @param array<string, true> $read
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private static function inHelper(Function_ $helper, SharedHelpers $helpers, array $path): array
+    private static function inHelper(Function_ $helper, SharedHelpers $helpers, array $path, array &$read): array
     {
+        $read[$helper->name->toLowerString()] = true;
         $path = [...$path, $helper->name->toString() . '()'];
         $findings = [];
 
         foreach (new NodeFinder()->find($helper->stmts, static fn (): bool => true) as $node) {
-            $findings = [...$findings, ...self::inHelperNode($node, $helpers, $path)];
+            $findings = [...$findings, ...self::inHelperNode($node, $helpers, $path, $read)];
         }
 
         return $findings;
@@ -181,11 +188,12 @@ final class SourceScanner
 
     /**
      * @param list<string> $path
+     * @param array<string, true> $read
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private static function inHelperNode(Node $node, SharedHelpers $helpers, array $path): array
+    private static function inHelperNode(Node $node, SharedHelpers $helpers, array $path, array &$read): array
     {
-        $next = self::unvisitedHelper($node, $helpers, $path);
+        $next = self::unreadHelper($node, $helpers, $read);
         $tooDeep = $next instanceof Function_ && count($path) >= self::HELPER_DEPTH;
         $where = implode(' → ', $path) . ' in tests/Pest.php, ';
         $own = array_map(
@@ -193,17 +201,17 @@ final class SourceScanner
             [...self::describe($node, inHook: false), ...self::processStarts($node), ...self::unread($node, $tooDeep)],
         );
 
-        return $next instanceof Function_ && !$tooDeep ? [...$own, ...self::inHelper($next, $helpers, $path)] : $own;
+        return $next instanceof Function_ && !$tooDeep ? [...$own, ...self::inHelper($next, $helpers, $path, $read)] : $own;
     }
 
     /**
-     * @param list<string> $path
+     * @param array<string, true> $read
      */
-    private static function unvisitedHelper(Node $node, SharedHelpers $helpers, array $path): ?Function_
+    private static function unreadHelper(Node $node, SharedHelpers $helpers, array $read): ?Function_
     {
         $helper = $node instanceof FuncCall ? self::helperOf($node, $helpers) : null;
 
-        return $helper instanceof Function_ && !self::isOnPath($helper, $path) ? $helper : null;
+        return $helper instanceof Function_ && !isset($read[$helper->name->toLowerString()]) ? $helper : null;
     }
 
     /**
@@ -242,14 +250,6 @@ final class SourceScanner
     private static function isProcessClass(New_ $new): bool
     {
         return $new->class instanceof Name && strtolower($new->class->getLast()) === 'process';
-    }
-
-    /**
-     * @param list<string> $path
-     */
-    private static function isOnPath(Function_ $helper, array $path): bool
-    {
-        return array_any($path, static fn (string $visited): bool => strcasecmp($visited, $helper->name->toString() . '()') === 0);
     }
 
     private static function helperOf(FuncCall $call, SharedHelpers $helpers): ?Function_

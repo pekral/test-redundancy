@@ -140,7 +140,7 @@ final readonly class SlowAnalysis
      */
     private function classified(SlowTest $measured, SlowFile $file, ?Candidate $candidate, array $scan, Schedule $schedule): SlowTest
     {
-        $findings = $this->applicable($scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [], $measured->seconds, $file);
+        $findings = $this->applicable($scan[TestKey::withoutDatasetRow($measured->testCase())] ?? [], $measured->seconds, $file, $scan);
         $causes = $this->causesOf($findings);
         $cause = $causes[0] ?? Cause::Unclassified;
 
@@ -194,16 +194,36 @@ final readonly class SlowAnalysis
 
     /**
      * @param list<\Pekral\TestRedundancy\Slow\Finding> $findings
+     * @param array<string, list<\Pekral\TestRedundancy\Slow\Finding>> $scan
      * @return list<\Pekral\TestRedundancy\Slow\Finding>
      */
-    private function applicable(array $findings, float $seconds, SlowFile $file): array
+    private function applicable(array $findings, float $seconds, SlowFile $file, array $scan): array
     {
         $paysSharedCost = $this->paysSharedCost($seconds, $file);
 
         return array_values(array_filter(
             $findings,
-            static fn (Finding $finding): bool => $paysSharedCost || !$finding->cause->needsSharedCost(),
+            fn (Finding $finding): bool => !$finding->cause->needsSharedCost()
+                || ($paysSharedCost && $this->everyTestCarries($finding, $scan)),
         ));
+    }
+
+    /**
+     * @param array<string, list<\Pekral\TestRedundancy\Slow\Finding>> $scan
+     */
+    private function everyTestCarries(Finding $finding, array $scan): bool
+    {
+        $cost = $this->withoutCallSite($finding->evidence);
+
+        return array_all($scan, fn (array $found): bool => array_any(
+            $found,
+            fn (Finding $other): bool => $other->cause === $finding->cause && $this->withoutCallSite($other->evidence) === $cost,
+        ));
+    }
+
+    private function withoutCallSite(string $evidence): string
+    {
+        return preg_replace('~^[^,]+, line \d+: ~', '', $evidence) ?? $evidence;
     }
 
     /**

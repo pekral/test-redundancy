@@ -504,6 +504,22 @@ it(
     },
 );
 
+it('keeps a slow test unclassified when another test of the file does not reach the process of a function of tests/Pest.php (#241)', function (): void {
+    $source = "it('works', function (): void {\n    gitRepository();\n    expect(1)->toBe(1);\n});\n\n"
+        . "it('also works', function (): void {\n    usleep(1500000);\n    expect(2)->toBe(2);\n});\n";
+    $project = slowProject([
+        'Pest.php' => "function gitRepository(): void\n{\n    shell_exec('git init');\n}\n",
+        'FeatureTest.php' => $source,
+    ]);
+
+    $report = slowReport($project, ['tests/FeatureTest.php :: it works' => 2.0, 'tests/FeatureTest.php :: it also works' => 1.5]);
+    $test = slowTestOf($report, 'it works');
+
+    expect($test->cause)->toBe(Cause::Unclassified)
+        ->and($test->evidence)->toBe([])
+        ->and(slowTestOf($report, 'it also works')->cause)->toBe(Cause::RealWait);
+});
+
 it('names a wait that a function of tests/Pest.php holds without a shared cost (#241)', function (): void {
     $project = slowProject([
         'Pest.php' => "function waitForServer(): void\n{\n    usleep(500000);\n}\n",
