@@ -22,7 +22,7 @@ final class PestHooks
         $calls = [];
 
         foreach ($statements as $statement) {
-            if ($statement instanceof Expression && self::isRootedIn($statement->expr, $function)) {
+            if ($statement instanceof Expression && self::isRootedIn($statement->expr, [$function])) {
                 $calls[] = $statement->expr;
             }
         }
@@ -30,13 +30,18 @@ final class PestHooks
         return $calls;
     }
 
-    private static function isRootedIn(Node $expression, string $function): bool
+    /**
+     * @param list<string> $functions
+     */
+    public static function isRootedIn(Node $expression, array $functions): bool
     {
         while ($expression instanceof MethodCall) {
             $expression = $expression->var;
         }
 
-        return $expression instanceof FuncCall && $expression->name instanceof Name && $expression->name->toLowerString() === $function;
+        return $expression instanceof FuncCall
+            && $expression->name instanceof Name
+            && in_array($expression->name->toLowerString(), $functions, strict: true);
     }
 
 }

@@ -401,13 +401,7 @@ final readonly class PestFingerprints
             return false;
         }
 
-        $root = $node;
-
-        while ($root instanceof MethodCall) {
-            $root = $root->var;
-        }
-
-        return $root instanceof FuncCall && self::isCallOf($root, [...self::TEST_FUNCTIONS, 'describe']);
+        return PestHooks::isRootedIn($node, [...self::TEST_FUNCTIONS, 'describe']);
     }
 
     /**
