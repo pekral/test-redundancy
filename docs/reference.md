@@ -637,9 +637,9 @@ startup of the process is not timed. Every process starts at the same time.
 
 **Contention of a test.** A slow test with no proven cause (`unclassified`) is checked against the schedule. When at least
 one other process is still busy at the moment the test starts, the status is `affected`: the test ran beside another
-process. The run has no time of the test alone, so it cannot show how many of its seconds that costs, and the report
-says so in `contention.evidence`. It proposes no fix of the test body, because the seconds may be contention and not a
-cost of the test. `confirmWith` says to run the test alone. When no other process is busy, the status is `alone`: the
+process. The run has no time of the test alone, so it cannot prove that the other processes slowed the test, or by how many
+seconds, and the report says so in `contention.evidence`. It proposes no fix of the test body, because the seconds may
+be contention and not a cost of the test. `confirmWith` says to run the test alone. When no other process is busy, the status is `alone`: the
 tail of the longest process has no company, so contention does not explain it. A run that ran files again after a
 failure has no schedule, so every status is `unproven` and `openPoints` says so. A test with a proven cause has no
 `contention`, because the source proves its cost.

@@ -51,12 +51,12 @@ final readonly class Schedule
         return count($this->busySeconds);
     }
 
-    public function startOf(string $testKey): ?float
+    private function startOf(string $testKey): ?float
     {
         return $this->startByTest[$testKey] ?? null;
     }
 
-    public function runningWith(string $testKey): ?int
+    private function runningWith(string $testKey): ?int
     {
         $start = $this->startOf($testKey);
 
@@ -102,7 +102,7 @@ final readonly class Schedule
                     $running,
                     $this->processes() - 1,
                 ),
-                'the run has no time of the test alone, so it cannot show how many of its seconds are contention',
+                'the run has no time of the test alone, so it cannot prove that the other processes slowed the test, or by how many seconds',
             ],
         };
     }
