@@ -188,11 +188,11 @@ file, because there a single test case is compared with the test cases of other 
 | --- | --- |
 | `tests` | The slowest tests, ordered by `seconds`, at most `--top` of them (`0` lists all). Each has the fields below. |
 | `files` | The slowest test files by the sum of the times of their tests: `file`, `seconds`, `testCases`, `slowTests` and `fastestSeconds`, the time of the fastest test of the file. |
-| `summary.wallSeconds` | The wall time of the run, including the overhead of the coverage driver. |
+| `summary.wallSeconds` | The wall time of the run, including the overhead of the coverage driver and the retry run of the files with failed tests. |
 | `summary.testSeconds` | The sum of the times of every test case. It is larger than `wallSeconds` when the groups run in parallel. |
 | `summary.threshold`, `summary.slowTests` | The threshold in seconds, and the number of tests at or above it, also those the list leaves out. |
 | `summary.testCases`, `summary.testFiles`, `summary.failedTests` | The test cases and files of the run, and the test cases that failed. |
-| `openPoints` | What the report cannot settle: slow tests it did not list, slow tests with no proven cause, failed tests, and the files it did not read. |
+| `openPoints` | What the report cannot settle: slow tests it did not list, slow tests with no proven cause, failed tests, tests that failed and passed on a retry (their times come from the retry run), and the files it did not read. |
 | `workflow` | The rules an agent follows for the whole report. |
 
 Each entry of `tests`:

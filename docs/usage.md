@@ -134,7 +134,7 @@ vendor/bin/test-redundancy slow --format=text --threshold=0.5 --top=50
 vendor/bin/test-redundancy slow tests/Feature/CheckoutTest.php
 ```
 
-`slow` runs the given paths (default `tests`) once, in the same parallel groups as `analyse`, and reads the time of every
+`slow` runs the given paths (default `tests`) once, in the same parallel groups as `analyse`, and runs the files with failed tests again. It reads the time of every
 test case from the JUnit log of each group. The run uses the same per-test coverage as `analyse`, so every time includes
 the overhead of the coverage driver: compare tests with each other, and measure the gain of a fix by the wall time of
 your suite without coverage. A run of several test files splits into parallel groups; a run of one test file is one
